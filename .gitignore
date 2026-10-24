@@ -10,3 +10,4 @@ __pycache__/
 .codegraph
 .omo/
 .ruff_cache/
+.vercel

@@ -34,6 +34,7 @@ These are part of every change, planned up front and reviewed like features:
 | `Sources/Services/` | `LocalEngine` (worker subprocess, live follow mode, single-line redo), `OpenRouter` (validate, catalog, analyze, title parsing), `Updater` (GitHub Releases, verified install), `Notifier`, `GlobalHotKey` |
 | `Sources/Views/` | `Theme` (tokens), `LogoGlyph` (the logo), `Components` (shared controls), `TranscriptViews` (transcript lines, conversation map, hints), `SetupView` (first run), `VersusView` (comparison picker and side-by-side grid), screens |
 | `Sources/Resources/worker.py` | Transcription pipeline (typed with basedpyright, linted with ruff) |
+| `site/` | Landing page at ultra.achraf.tn: static HTML, CSS and JS, constants in `config.js`, headers in `vercel.json`. Vercel project `ultra-transcribe`; deploy with `vercel deploy --prod` from `site/`. Reads the latest release from the GitHub API, so releases need no site change |
 | `scripts/build.sh` | Release build, bundle, sign; `scripts/icon/generate.sh` regenerates the app icon from `LogoGlyph.swift` |
 | `scripts/eval/eval.py` | Recognition regression set (synthetic EN/FR/AR meeting with known text), scorer, and a real-time replay to test live mode |
 

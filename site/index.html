@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>document.documentElement.className = "js";</script>
+<title>Ultra Transcribe · Meetings, transcribed on your Mac</title>
+<meta name="description" content="A macOS menu-bar app that records you and your colleagues on separate tracks and transcribes on your Mac with a local speech model. Audio never leaves the Mac. AI notes only when you ask.">
+<meta name="author" content="achraf.tn">
+<meta name="application-name" content="Ultra Transcribe">
+<meta name="apple-mobile-web-app-title" content="Ultra Transcribe">
+<meta name="format-detection" content="telephone=no">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f8f6f2">
+<link rel="canonical" href="https://ultra.achraf.tn/">
+<link rel="icon" href="assets/favicon.ico" sizes="48x48">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:site_name" content="Ultra Transcribe">
+<meta property="og:url" content="https://ultra.achraf.tn/">
+<meta property="og:title" content="Ultra Transcribe · Meetings, transcribed on your Mac">
+<meta property="og:description" content="One click in the menu bar records you and your colleagues on separate tracks. A speech model on your Mac writes the transcript. Audio never leaves it.">
+<meta property="og:image" content="https://ultra.achraf.tn/assets/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ultra Transcribe: meetings, transcribed on your Mac. A dot-matrix waveform in green for you and orange for your colleagues.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Ultra Transcribe · Meetings, transcribed on your Mac">
+<meta name="twitter:description" content="One click in the menu bar records you and your colleagues on separate tracks. A speech model on your Mac writes the transcript. Audio never leaves it.">
+<meta name="twitter:image" content="https://ultra.achraf.tn/assets/og.png">
+<meta name="twitter:image:alt" content="Ultra Transcribe: meetings, transcribed on your Mac. A dot-matrix waveform in green for you and orange for your colleagues.">
+<link rel="preload" href="assets/fonts/fraunces-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://api.github.com" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="config.js" defer></script>
+<script src="main.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Ultra Transcribe",
+  "description": "A macOS menu-bar app that records you and your colleagues on separate tracks and transcribes meetings on your Mac with a local speech model.",
+  "url": "https://ultra.achraf.tn/",
+  "image": "https://ultra.achraf.tn/assets/og.png",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "macOS 15 or later",
+  "processorRequirements": "Apple Silicon",
+  "downloadUrl": "https://github.com/Ashref-dev/ultra-meet-v2/releases",
+  "author": { "@type": "Person", "name": "achraf.tn", "url": "https://achraf.tn" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" data-nav>
+  <div class="container nav-inner">
+    <a class="brand" href="#top">
+      <svg class="logo" viewBox="0 0 7 5" aria-hidden="true"><circle cx="0.5" cy="0.5" r=".35"/><circle cx="0.5" cy="1.5" r=".35"/><circle cx="0.5" cy="2.5" r=".35" class="on"/><circle cx="0.5" cy="3.5" r=".35"/><circle cx="0.5" cy="4.5" r=".35"/><circle cx="1.5" cy="0.5" r=".35"/><circle cx="1.5" cy="1.5" r=".35" class="on"/><circle cx="1.5" cy="2.5" r=".35" class="on"/><circle cx="1.5" cy="3.5" r=".35"/><circle cx="1.5" cy="4.5" r=".35"/><circle cx="2.5" cy="0.5" r=".35" class="on"/><circle cx="2.5" cy="1.5" r=".35" class="on"/><circle cx="2.5" cy="2.5" r=".35" class="on"/><circle cx="2.5" cy="3.5" r=".35" class="on"/><circle cx="2.5" cy="4.5" r=".35"/><circle cx="3.5" cy="0.5" r=".35"/><circle cx="3.5" cy="1.5" r=".35" class="on"/><circle cx="3.5" cy="2.5" r=".35" class="on"/><circle cx="3.5" cy="3.5" r=".35" class="on"/><circle cx="3.5" cy="4.5" r=".35"/><circle cx="4.5" cy="0.5" r=".35" class="on"/><circle cx="4.5" cy="1.5" r=".35" class="on"/><circle cx="4.5" cy="2.5" r=".35" class="on"/><circle cx="4.5" cy="3.5" r=".35" class="on"/><circle cx="4.5" cy="4.5" r=".35" class="on"/><circle cx="5.5" cy="0.5" r=".35"/><circle cx="5.5" cy="1.5" r=".35" class="on"/><circle cx="5.5" cy="2.5" r=".35" class="on"/><circle cx="5.5" cy="3.5" r=".35"/><circle cx="5.5" cy="4.5" r=".35"/><circle cx="6.5" cy="0.5" r=".35"/><circle cx="6.5" cy="1.5" r=".35"/><circle cx="6.5" cy="2.5" r=".35" class="on"/><circle cx="6.5" cy="3.5" r=".35"/><circle cx="6.5" cy="4.5" r=".35"/></svg>
+      <span>Ultra Transcribe</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections" data-nav-links>
+      <span class="nav-hl" aria-hidden="true" data-nav-hl></span>
+      <a href="#how">How it works</a>
+      <a href="#details">Details</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn-primary btn-sm nav-cta" href="https://github.com/Ashref-dev/ultra-meet-v2/releases" data-download>Download</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1 id="hero-title"><span class="h1-line">Meetings, transcribed</span> <span class="h1-line">on your <span class="nw">Mac<span class="h-dot" aria-hidden="true"></span></span><span class="sr-only">.</span></span></h1>
+        <p class="hero-sub">One click in the menu bar records you and your colleagues on separate tracks, and a speech model on your Mac writes the&nbsp;transcript.</p>
+        <div class="actions hero-actions">
+          <a class="btn btn-primary btn-lg" href="https://github.com/Ashref-dev/ultra-meet-v2/releases" data-download>
+            <svg class="ic ic-down" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8m0 0L4.75 7.25M8 10.5l3.25-3.25M3 13.25h10"/></svg>
+            <span>Download for Mac</span>
+            <span class="btn-chip mono" data-version>0.7.2</span>
+          </a>
+          <a class="btn btn-glass btn-lg" href="#how">
+            <span>See how it works</span>
+            <svg class="ic ic-next" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10m0 0l-3.5-3.5M8 13l3.5-3.5"/></svg>
+          </a>
+        </div>
+        <p class="hero-meta"><span class="nw">Apple Silicon&nbsp;·</span> <span class="nw">macOS 15 or later</span></p>
+      </div>
+
+      <figure class="instrument" data-instrument>
+        <div aria-hidden="true">
+          <div class="inst-readout">
+            <span class="inst-rec"><i></i>Rec</span>
+            <span class="inst-time" data-inst-time>00:00</span>
+            <span class="inst-legend"><span class="inst-who you" data-inst-who="you"><i></i>You</span><span class="inst-who col" data-inst-who="col"><i></i>Colleagues</span></span>
+          </div>
+          <div class="inst-field" data-inst-field><canvas data-inst-canvas></canvas></div>
+          <div class="inst-caption" data-inst-caption></div>
+        </div>
+        <figcaption class="sr-only">An illustration of a meeting being recorded: a dot-matrix waveform in green while you speak and orange while your colleagues speak, with each sentence written out under it in English, Arabic or French.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="walk" id="how" aria-labelledby="how-title">
+    <div class="container">
+      <h2 id="how-title" class="h2 walk-title" data-reveal>From one click to meeting&nbsp;notes.</h2>
+      <p class="sr-only">Each step is shown in a simulated meeting, in the recorder and meeting window recreated from the app.</p>
+      <div class="walk-grid">
+        <ol class="steps" data-steps>
+          <li class="step" data-step="1">
+            <div class="step-copy">
+              <h3>One click records you and your colleagues on separate&nbsp;tracks.</h3>
+              <p>Your microphone is <span class="t-you">You</span>, your Mac’s call audio is <span class="t-col">Colleagues</span>. Recording never changes what you hear: a Bluetooth headset’s microphone stays closed, so the headset keeps playing in full quality.</p>
+              <p class="step-note"><span class="keys" aria-hidden="true"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>R</kbd></span><span class="sr-only">Control Option Command R</span> starts or stops recording from&nbsp;any&nbsp;app.</p>
+            </div>
+            <div class="step-media" aria-hidden="true"></div>
+          </li>
+          <li class="step" data-step="2">
+            <div class="step-copy">
+              <h3>Transcribed on your Mac, in the languages you&nbsp;speak.</h3>
+              <p>Qwen3-ASR runs on Apple Silicon and the transcript is ready seconds after you stop. People can switch languages sentence by sentence, and right-to-left lines align as they should. Audio is never&nbsp;uploaded.</p>
+            </div>
+            <div class="step-media" aria-hidden="true"></div>
+          </li>
+          <li class="step" data-step="3">
+            <div class="step-copy">
+              <h3>AI notes only when you ask, sent as&nbsp;text.</h3>
+              <p>Analyze with AI sends the transcript text, never audio, to the OpenRouter model you choose, with your own key. You get a summary, decisions, action items for each side and open questions, from templates you can&nbsp;edit.</p>
+            </div>
+            <div class="step-media" aria-hidden="true"></div>
+          </li>
+          <li class="step" data-step="4">
+            <div class="step-copy">
+              <h3>Compare speech models on your own&nbsp;meeting.</h3>
+              <p>Versus mode, still experimental, runs the models you downloaded one after another on this Mac and sets their transcripts side by side, marking the words only one model heard. The meeting’s own transcript never&nbsp;changes.</p>
+            </div>
+            <div class="step-media" aria-hidden="true"></div>
+          </li>
+        </ol>
+
+        <div class="stage-col">
+          <div class="stage-sticky">
+          <div class="stage" data-stage aria-hidden="true">
+            <div class="scene" data-scene data-step="1" data-rec="ready" data-ai="empty">
+
+              <div class="sc-surface sc-s-panel">
+              <div class="sc-panel">
+                <div class="sc-phead">
+                  <svg class="logo" viewBox="0 0 7 5"><circle cx="0.5" cy="0.5" r=".35"/><circle cx="0.5" cy="1.5" r=".35"/><circle cx="0.5" cy="2.5" r=".35" class="on"/><circle cx="0.5" cy="3.5" r=".35"/><circle cx="0.5" cy="4.5" r=".35"/><circle cx="1.5" cy="0.5" r=".35"/><circle cx="1.5" cy="1.5" r=".35" class="on"/><circle cx="1.5" cy="2.5" r=".35" class="on"/><circle cx="1.5" cy="3.5" r=".35"/><circle cx="1.5" cy="4.5" r=".35"/><circle cx="2.5" cy="0.5" r=".35" class="on"/><circle cx="2.5" cy="1.5" r=".35" class="on"/><circle cx="2.5" cy="2.5" r=".35" class="on"/><circle cx="2.5" cy="3.5" r=".35" class="on"/><circle cx="2.5" cy="4.5" r=".35"/><circle cx="3.5" cy="0.5" r=".35"/><circle cx="3.5" cy="1.5" r=".35" class="on"/><circle cx="3.5" cy="2.5" r=".35" class="on"/><circle cx="3.5" cy="3.5" r=".35" class="on"/><circle cx="3.5" cy="4.5" r=".35"/><circle cx="4.5" cy="0.5" r=".35" class="on"/><circle cx="4.5" cy="1.5" r=".35" class="on"/><circle cx="4.5" cy="2.5" r=".35" class="on"/><circle cx="4.5" cy="3.5" r=".35" class="on"/><circle cx="4.5" cy="4.5" r=".35" class="on"/><circle cx="5.5" cy="0.5" r=".35"/><circle cx="5.5" cy="1.5" r=".35" class="on"/><circle cx="5.5" cy="2.5" r=".35" class="on"/><circle cx="5.5" cy="3.5" r=".35"/><circle cx="5.5" cy="4.5" r=".35"/><circle cx="6.5" cy="0.5" r=".35"/><circle cx="6.5" cy="1.5" r=".35"/><circle cx="6.5" cy="2.5" r=".35" class="on"/><circle cx="6.5" cy="3.5" r=".35"/><circle cx="6.5" cy="4.5" r=".35"/></svg>
+                  <span class="sc-pname">Ultra Transcribe</span>
+                  <span class="sc-rec"><i></i><span class="sc-mono sc-orange">Rec</span></span>
+                  <span class="sc-more"><svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></span>
+                </div>
+                <div class="sc-card">
+                  <div class="sc-ready">
+                    <div class="sc-row"><span class="sc-h18">Ready to record</span><span class="sc-mono">Thu 23 Oct</span></div>
+                    <div class="sc-pills">
+                      <span class="sc-pill you"><span class="sc-pic"><svg viewBox="0 0 16 16"><rect class="fill" x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5"/></svg></span>You<span class="sc-knob"></span></span>
+                      <span class="sc-pill col"><span class="sc-pic"><svg viewBox="0 0 16 16"><path class="fill" d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M10.5 6a2.8 2.8 0 0 1 0 4M12.4 4.2a5.4 5.4 0 0 1 0 7.6"/></svg></span>Colleagues<span class="sc-knob"></span></span>
+                    </div>
+                  </div>
+                  <div class="sc-live">
+                    <div class="sc-row">
+                      <span class="sc-h18">Meeting at 10:41</span>
+                      <span class="sc-people"><span class="sc-avs"><b class="sc-av you">Y</b><b class="sc-av col">C</b></span><span class="sc-mono">2 sides</span></span>
+                    </div>
+                    <span class="sc-mono">Started 10:41 · Thu 23 Oct</span>
+                    <div class="sc-talk">
+                      <div class="sc-talkbar"><i class="you" data-talk-you></i><i class="col" data-talk-col></i></div>
+                      <div class="sc-talklabels"><span class="sc-mono sc-you" data-talk-you-label>You 46%</span><span class="sc-mono">Talk time</span><span class="sc-mono sc-col" data-talk-col-label>54% Colleagues</span></div>
+                    </div>
+                    <div class="sc-lines">
+                      <span class="sc-mono">Live transcript</span>
+                      <ol data-live-lines></ol>
+                    </div>
+                    <div class="sc-note">Jot a note…</div>
+                  </div>
+                </div>
+                <canvas class="sc-wave" data-panel-wave width="356" height="64"></canvas>
+                <div class="sc-controls">
+                  <span class="sc-timer" data-timer>00:00</span>
+                  <span class="sc-btn sc-square sc-live-only"><svg viewBox="0 0 16 16"><rect class="fill" x="4" y="3.5" width="2.6" height="9" rx=".8"/><rect class="fill" x="9.4" y="3.5" width="2.6" height="9" rx=".8"/></svg></span>
+                  <span class="sc-btn sc-primary" data-rec-btn><i class="sc-recglyph"></i><span class="sc-ready-only">Start recording</span><span class="sc-live-only">Stop</span></span>
+                </div>
+              </div>
+
+              <p class="sc-caption">A simulated meeting in the recorder, recreated from the app.</p>
+              </div>
+              <div class="sc-surface sc-s-win">
+              <div class="sc-win">
+                <div class="sc-titlebar">
+                  <span class="sc-lights"><i></i><i></i><i></i></span>
+                  <span class="sc-tbtn"><svg viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/><path d="M6 2.75v10.5"/></svg></span>
+                </div>
+                <div class="sc-whead">
+                  <div class="sc-row">
+                    <span class="sc-status"><i></i><span class="sc-mono" data-status>Saved locally</span></span>
+                    <span class="sc-tools">
+                      <span class="sc-btn sc-compact"><svg viewBox="0 0 16 16"><rect x="5.25" y="5.25" width="8" height="8.5" rx="1.75"/><path d="M3 10.75V4.25a1.75 1.75 0 0 1 1.75-1.75H10"/></svg><span class="sc-label"><span class="sc-for" data-for="2">Copy transcript</span><span class="sc-for" data-for="3">Copy AI notes</span><span class="sc-for" data-for="4">Copy comparison</span></span><span class="sc-key">⌘⇧C</span></span>
+                      <span class="sc-btn sc-compact"><svg viewBox="0 0 16 16"><path d="M8 10V2.25m0 0L5.5 4.75M8 2.25l2.5 2.5M5 7H4v7h8V7h-1"/></svg><span class="sc-label">Export</span><span class="sc-key">⌘⇧E</span></span>
+                      <span class="sc-btn sc-compact sc-square"><svg viewBox="0 0 16 16"><circle class="fill" cx="3.5" cy="8" r="1.2"/><circle class="fill" cx="8" cy="8" r="1.2"/><circle class="fill" cx="12.5" cy="8" r="1.2"/></svg></span>
+                    </span>
+                  </div>
+                  <div class="sc-titlewrap" data-titlewrap><span class="sc-title" data-title>Meeting at 10:41</span></div>
+                  <div class="sc-meta"><span class="sc-mono sc-meta-text"><span class="sc-nw">Thu 23 Oct<span class="sc-year"> 2026</span>, 10:41&nbsp;·</span> <span class="sc-nw">01:04&nbsp;·</span> <span class="sc-nw">Qwen3-ASR 1.7B</span></span><span class="sc-people"><span class="sc-avs"><b class="sc-av you">Y</b><b class="sc-av col">C</b></span><span class="sc-mono">You · Colleagues</span></span></div>
+                </div>
+                <div class="sc-tabs" data-tabs>
+                  <span class="sc-thumb"></span>
+                  <span class="sc-tab" data-tab="2"><svg viewBox="0 0 16 16"><path d="M2 8h1.5M5 5.5v5M8 3v10M11 5v6M14 8h-.5"/></svg>Transcript</span>
+                  <span class="sc-tab" data-tab="3"><svg viewBox="0 0 16 16"><path class="fill" d="M7 1.8l1.2 3.6 3.6 1.2-3.6 1.2L7 11.4 5.8 7.8 2.2 6.6l3.6-1.2zM12.4 9.6l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z"/></svg>AI notes</span>
+                  <span class="sc-tab"><svg viewBox="0 0 16 16"><path d="M10.5 2.75l2.75 2.75L6 12.75l-3.5.75.75-3.5z"/></svg>My notes</span>
+                  <span class="sc-tab" data-tab="4"><svg viewBox="0 0 16 16"><rect x="1.75" y="3" width="12.5" height="10" rx="2"/><path d="M6 3v10M10 3v10"/></svg>Versus<span class="sc-exp">Exp</span></span>
+                </div>
+                <div class="sc-body">
+                  <div class="sc-pane sc-pane-transcript">
+                    <div class="sc-map"><canvas data-map></canvas><i class="sc-bracket open"></i><i class="sc-bracket close"></i></div>
+                    <div class="sc-talktime"><span class="sc-mono sc-you">You 00:16 · 38%</span><span class="sc-mono sc-col">Colleagues 00:26 · 62%</span></div>
+                    <ol class="sc-turns">
+                      <li class="you"><span class="sc-avcol"><b class="sc-av you">Y</b><i class="sc-rail"></i></span><div><p class="sc-name"><b class="sc-you">You</b><span class="sc-mono">00:05</span></p><p class="sc-line"><span class="sc-ts">00:05</span><span>Thanks for joining. Let’s settle the launch date before Thursday.</span><span class="sc-lang">EN</span></p></div></li>
+                      <li class="col"><span class="sc-avcol"><b class="sc-av col">C</b><i class="sc-rail"></i></span><div><p class="sc-name"><b class="sc-col">Colleagues</b><span class="sc-mono">00:16</span></p><p class="sc-line"><span class="sc-ts">00:16</span><span>Design is ready. QA needs two more days on the importer.</span><span class="sc-lang">EN</span></p><p class="sc-line rtl"><span class="sc-ts">00:31</span><span dir="rtl" lang="ar">إذن ننقل الإطلاق إلى يوم الإثنين؟</span><span class="sc-lang">AR</span></p></div></li>
+                      <li class="you"><span class="sc-avcol"><b class="sc-av you">Y</b><i class="sc-rail"></i></span><div><p class="sc-name"><b class="sc-you">You</b><span class="sc-mono">00:40</span></p><p class="sc-line"><span class="sc-ts">00:40</span><span>Monday works. I’ll tell support today.</span><span class="sc-lang">EN</span></p></div></li>
+                      <li class="col"><span class="sc-avcol"><b class="sc-av col">C</b><i class="sc-rail"></i></span><div><p class="sc-name"><b class="sc-col">Colleagues</b><span class="sc-mono">00:49</span></p><p class="sc-line"><span class="sc-ts">00:49</span><span lang="fr">Je prépare les notes de version pour vendredi.</span><span class="sc-lang">FR</span></p></div></li>
+                    </ol>
+                  </div>
+
+                  <div class="sc-pane sc-pane-notes">
+                    <div class="sc-ai-empty">
+                      <svg class="sc-spark" viewBox="0 0 24 24"><path d="M10.5 3l1.7 5.3 5.3 1.7-5.3 1.7-1.7 5.3-1.7-5.3L3.5 10l5.3-1.7zM18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+                      <span class="sc-h18">Turn this conversation into notes</span>
+                      <span class="sc-body-text">Summary, decisions, and action items for you and your colleagues.</span>
+                      <span class="sc-ai-actions">
+                        <span class="sc-btn">Meeting notes<svg class="sc-chev" viewBox="0 0 16 16"><path d="M5 6.5l3 3 3-3"/></svg></span>
+                        <span class="sc-btn sc-primary" data-analyze-btn><svg viewBox="0 0 16 16"><path class="fill" d="M7 1.8l1.2 3.6 3.6 1.2-3.6 1.2L7 11.4 5.8 7.8 2.2 6.6l3.6-1.2zM12.4 9.6l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z"/></svg>Analyze with AI</span>
+                      </span>
+                      <span class="sc-mono sc-wrap">Sends the transcript and your notes as text to OpenRouter · never audio</span>
+                    </div>
+                    <div class="sc-ai-busy">
+                      <span class="sc-dots" data-dots></span>
+                      <span class="sc-h14">Analyzing the conversation…</span>
+                      <span class="sc-mono">Meeting notes</span>
+                      <span class="sc-btn sc-quiet">Cancel</span>
+                    </div>
+                    <div class="sc-ai-done">
+                      <div class="sc-row sc-notes-bar">
+                        <span class="sc-mono sc-wrap"><span class="sc-nw">Meeting notes&nbsp;·</span> <span class="sc-nw">23 Oct, 10:43</span></span>
+                        <span class="sc-tools"><span class="sc-btn sc-compact">Meeting notes<svg class="sc-chev" viewBox="0 0 16 16"><path d="M5 6.5l3 3 3-3"/></svg></span><span class="sc-btn sc-compact"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg><span class="sc-label">Re-analyze</span></span></span>
+                      </div>
+                      <div class="sc-md">
+                        <h4>Summary</h4>
+                        <p>The launch moves from Thursday to Monday so QA can finish the importer. Design is ready.</p>
+                        <h4>Decisions</h4>
+                        <p class="sc-bullet">Launch on Monday.</p>
+                        <h4>Action items for you</h4>
+                        <p class="sc-task">Tell support about the new date today.</p>
+                        <h4>Action items for your colleagues</h4>
+                        <p class="sc-task">Finish importer QA.</p>
+                        <p class="sc-task">Prepare release notes by Friday.</p>
+                        <h4>Open questions</h4>
+                        <p class="sc-bullet">Does the new date need a customer email?</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="sc-pane sc-pane-versus">
+                    <div class="sc-vbar"><span class="sc-mono">Same words in 4 of 5 lines</span><span class="sc-seg"><span class="on">All lines</span><span>Differences</span></span></div>
+                    <div class="sc-vrow sc-vhead"><span></span><span><b>Meeting</b><span class="sc-sub">Qwen3-ASR 1.7B</span><span class="sc-mono sc-stats"><span>5 lines</span><span class="sc-sep">&nbsp;· </span><span>40 words</span></span></span><span><b>Parakeet TDT v3</b><span class="sc-sub">NVIDIA</span><span class="sc-mono sc-stats"><span>4 lines</span><span class="sc-sep">&nbsp;· </span><span>34 words</span></span><span class="sc-mono">1 missed</span></span></div>
+                    <div class="sc-vrow"><span class="sc-vg"><span class="sc-ts">00:05</span><span class="sc-who you"><i></i>You</span></span><span>Thanks for joining. Let’s settle the launch date before Thursday.</span><span>Thanks for joining. Let’s settle the launch date before Thursday.</span></div>
+                    <div class="sc-vrow"><span class="sc-vg"><span class="sc-ts">00:16</span><span class="sc-who col"><i></i>Colleagues</span></span><span>Design is ready. QA needs two more days on the importer.</span><span>Design is ready. QA needs two more days on the importer.</span></div>
+                    <div class="sc-vrow"><span class="sc-vg"><span class="sc-ts">00:31</span><span class="sc-who col"><i></i>Colleagues</span></span><span class="rtl" dir="rtl" lang="ar"><mark>إذن ننقل الإطلاق إلى يوم الإثنين؟</mark></span><span><i class="sc-missed"></i></span></div>
+                    <div class="sc-vrow"><span class="sc-vg"><span class="sc-ts">00:40</span><span class="sc-who you"><i></i>You</span></span><span>Monday works. I’ll tell support today.</span><span>Monday works. I’ll tell support today.</span></div>
+                    <div class="sc-vrow"><span class="sc-vg"><span class="sc-ts">00:49</span><span class="sc-who col"><i></i>Colleagues</span></span><span lang="fr">Je prépare les notes de version pour vendredi.</span><span lang="fr">Je prépare les notes de version pour vendredi.</span></div>
+                  </div>
+                </div>
+              </div>
+              <p class="sc-caption">A simulated meeting in the meeting window, recreated from the app.</p>
+              </div>
+            </div>
+          </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="details" aria-labelledby="details-title">
+    <div class="container split">
+      <div class="split-head" data-reveal>
+        <h2 id="details-title" class="h2">What stays on your Mac, and what leaves&nbsp;it.</h2>
+        <p>Speech recognition runs on Apple Silicon, so recordings are never uploaded. Text leaves only when you click Analyze with&nbsp;AI.</p>
+      </div>
+      <dl class="facts">
+        <div class="fact" data-reveal>
+          <dt>Audio</dt>
+          <dd>
+            <p>Recorded and kept on your Mac, in your user Library&nbsp;folder:</p>
+            <code class="path">~/Library/<wbr>Application Support/<wbr>UltraTranscribe</code>
+            <p>Transcribed meetings keep both tracks as lossless FLAC, about 110 MB per hour. Audio is deleted after the retention period you choose; transcripts and notes are&nbsp;kept.</p>
+          </dd>
+        </div>
+        <div class="fact" data-reveal>
+          <dt>Network</dt>
+          <dd><p>Nothing is sent unless you click Analyze with AI, validate a key, open the model catalog, download a model or install an update. A daily update check reads the public release list on GitHub, and you can turn it&nbsp;off.</p></dd>
+        </div>
+        <div class="fact" data-reveal>
+          <dt>AI notes</dt>
+          <dd><p>The transcript text, your typed notes, talk time per side and the languages heard go to the OpenRouter model you choose. Your key is stored in the macOS Keychain. The key is optional: recording and transcription don’t need&nbsp;it.</p></dd>
+        </div>
+        <div class="fact" data-reveal>
+          <dt>Speech models</dt>
+          <dd>
+            <p>Qwen3-ASR by default. Whisper, Cohere, Parakeet, Granite and Voxtral are optional downloads. Size is the download, memory the peak while transcribing, and time what one minute of audio takes, model loading included. Measured on an Apple Silicon Mac with 24&nbsp;GB.</p>
+            <div class="table-wrap">
+              <table class="models">
+                <caption class="sr-only">Speech models: download size, peak memory, and the time to transcribe one minute of audio</caption>
+                <thead><tr><th scope="col">Model</th><th scope="col" class="num">Size</th><th scope="col" class="num hide-sm">Memory</th><th scope="col" class="num">Time</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Qwen3-ASR 1.7B</th><td class="num">4.1 GB</td><td class="num hide-sm">5.5 GB</td><td class="num">12 s</td></tr>
+                  <tr><th scope="row">Qwen3-ASR 1.7B 8-bit</th><td class="num">2.3 GB</td><td class="num hide-sm">3.9 GB</td><td class="num">9 s</td></tr>
+                  <tr><th scope="row">Qwen3-ASR 0.6B</th><td class="num">1 GB</td><td class="num hide-sm">2.2 GB</td><td class="num">6 s</td></tr>
+                  <tr><th scope="row">Whisper Large v3 Turbo</th><td class="num">1.6 GB</td><td class="num hide-sm">2.9 GB</td><td class="num">24 s</td></tr>
+                  <tr><th scope="row">Cohere Transcribe Arabic</th><td class="num">2.4 GB</td><td class="num hide-sm">3.1 GB</td><td class="num">8 s</td></tr>
+                  <tr><th scope="row">Cohere Transcribe</th><td class="num">2.4 GB</td><td class="num hide-sm">3.1 GB</td><td class="num">8 s</td></tr>
+                  <tr><th scope="row">Parakeet TDT v3</th><td class="num">2.5 GB</td><td class="num hide-sm">4.3 GB</td><td class="num">6 s</td></tr>
+                  <tr><th scope="row">Granite Speech 4.0</th><td class="num">2.9 GB</td><td class="num hide-sm">5.7 GB</td><td class="num">9 s</td></tr>
+                  <tr><th scope="row">Voxtral Mini Realtime</th><td class="num">3.2 GB</td><td class="num hide-sm">7.0 GB</td><td class="num">39 s</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </dd>
+        </div>
+        <div class="fact" data-reveal>
+          <dt>Requirements</dt>
+          <dd><p>An Apple Silicon Mac with macOS 15 or later. The download contains no speech models; setup downloads the one you&nbsp;pick.</p></dd>
+        </div>
+        <div class="fact" data-reveal>
+          <dt>Limitations</dt>
+          <dd>
+            <ul class="bullets">
+              <li>Apple Silicon only. Intel Macs are not&nbsp;supported.</li>
+              <li>A pre-release, signed for development and not yet notarized. On first launch, right-click the app and choose&nbsp;Open.</li>
+              <li>Colleagues is one track: people on the call are not told apart from each&nbsp;other.</li>
+              <li>AI notes need your own OpenRouter key and&nbsp;model.</li>
+            </ul>
+          </dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="container split">
+      <div class="split-head" data-reveal>
+        <h2 id="faq-title" class="h2">Questions before you&nbsp;install.</h2>
+      </div>
+      <div class="faq" data-reveal>
+        <details>
+          <summary><span>Does Ultra Transcribe upload my&nbsp;recordings?</span><i class="faq-x" aria-hidden="true"></i></summary>
+          <div class="faq-a"><p>No. Audio is recorded, transcribed and stored on your Mac. Only the transcript text and your notes leave it, and only when you click Analyze with&nbsp;AI.</p></div>
+        </details>
+        <details>
+          <summary><span>Which languages does it&nbsp;understand?</span><i class="faq-x" aria-hidden="true"></i></summary>
+          <div class="faq-a"><p>Qwen3-ASR covers 30 languages and Whisper 100. Both recognize each sentence as one of the languages you choose, so a meeting can switch between, for example, English and Arabic. Parakeet and Granite detect the language themselves and don’t support&nbsp;Arabic.</p></div>
+        </details>
+        <details>
+          <summary><span>Why does macOS warn me the first time I open&nbsp;it?</span><i class="faq-x" aria-hidden="true"></i></summary>
+          <div class="faq-a"><p>This pre-release is signed for development and not yet notarized by Apple. Right-click the app and choose Open once; after that it opens&nbsp;normally.</p></div>
+        </details>
+        <details>
+          <summary><span>Can I cut the small talk at the start of a&nbsp;meeting?</span><i class="faq-x" aria-hidden="true"></i></summary>
+          <div class="faq-a"><p>Yes. Drag the orange handles on the conversation map, or right-click a line and choose Start Meeting Here. The cut part is left out of the transcript, playback, AI notes and export. Nothing is deleted, and Restore brings it&nbsp;back.</p></div>
+        </details>
+        <details>
+          <summary><span>How do updates&nbsp;work?</span><i class="faq-x" aria-hidden="true"></i></summary>
+          <div class="faq-a"><p>Settings → Credits checks for new releases and installs them in place, after verifying that the download is Ultra Transcribe signed by the same developer. The app also checks once a day and tells you when a new version is out; you can turn that&nbsp;off.</p></div>
+        </details>
+        <details>
+          <summary><span>Do I need an OpenRouter&nbsp;account?</span><i class="faq-x" aria-hidden="true"></i></summary>
+          <div class="faq-a"><p>Only for AI notes. Recording, transcripts, playback, search and Markdown export work without&nbsp;one.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta" id="download" aria-labelledby="download-title" data-atmo-host>
+    <canvas class="atmo" data-atmo="cta" aria-hidden="true"></canvas>
+    <div class="container cta-inner">
+      <img class="cta-icon" src="assets/cta-icon.png" width="88" height="88" alt="" loading="lazy" decoding="async">
+      <h2 id="download-title" class="h2" data-reveal>Try it on your <span class="nw">next meeting<span class="h-dot" aria-hidden="true"></span></span><span class="sr-only">.</span></h2>
+      <p class="cta-copy" data-reveal>Unzip, move Ultra Transcribe to Applications and open it. A short setup asks for microphone and Mac audio permission, downloads the speech model you pick and sets your&nbsp;languages.</p>
+      <div class="actions cta-actions" data-reveal>
+        <a class="btn btn-primary btn-lg" href="https://github.com/Ashref-dev/ultra-meet-v2/releases" data-download>
+          <svg class="ic ic-down" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8m0 0L4.75 7.25M8 10.5l3.25-3.25M3 13.25h10"/></svg>
+          <span>Download for Mac</span>
+          <span class="btn-chip mono" data-version>0.7.2</span>
+        </a>
+        <a class="btn btn-glass btn-lg" href="https://github.com/Ashref-dev/ultra-meet-v2" target="_blank" rel="noopener" data-href="repoUrl">
+          <span>View source on GitHub</span>
+          <svg class="ic ic-ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 10.5l5-5m0 0H6.25m4.25 0v4.25"/></svg>
+          <span class="sr-only">(opens in a new tab)</span>
+        </a>
+      </div>
+      <div class="cta-meta" data-reveal>
+        <p data-release-line><span class="nw">Apple Silicon&nbsp;·</span> <span class="nw">macOS 15 or later</span></p>
+        <p>Not notarized yet: the first time, right-click the app and choose&nbsp;Open.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <svg class="logo" viewBox="0 0 7 5" aria-hidden="true"><circle cx="0.5" cy="0.5" r=".35"/><circle cx="0.5" cy="1.5" r=".35"/><circle cx="0.5" cy="2.5" r=".35" class="on"/><circle cx="0.5" cy="3.5" r=".35"/><circle cx="0.5" cy="4.5" r=".35"/><circle cx="1.5" cy="0.5" r=".35"/><circle cx="1.5" cy="1.5" r=".35" class="on"/><circle cx="1.5" cy="2.5" r=".35" class="on"/><circle cx="1.5" cy="3.5" r=".35"/><circle cx="1.5" cy="4.5" r=".35"/><circle cx="2.5" cy="0.5" r=".35" class="on"/><circle cx="2.5" cy="1.5" r=".35" class="on"/><circle cx="2.5" cy="2.5" r=".35" class="on"/><circle cx="2.5" cy="3.5" r=".35" class="on"/><circle cx="2.5" cy="4.5" r=".35"/><circle cx="3.5" cy="0.5" r=".35"/><circle cx="3.5" cy="1.5" r=".35" class="on"/><circle cx="3.5" cy="2.5" r=".35" class="on"/><circle cx="3.5" cy="3.5" r=".35" class="on"/><circle cx="3.5" cy="4.5" r=".35"/><circle cx="4.5" cy="0.5" r=".35" class="on"/><circle cx="4.5" cy="1.5" r=".35" class="on"/><circle cx="4.5" cy="2.5" r=".35" class="on"/><circle cx="4.5" cy="3.5" r=".35" class="on"/><circle cx="4.5" cy="4.5" r=".35" class="on"/><circle cx="5.5" cy="0.5" r=".35"/><circle cx="5.5" cy="1.5" r=".35" class="on"/><circle cx="5.5" cy="2.5" r=".35" class="on"/><circle cx="5.5" cy="3.5" r=".35"/><circle cx="5.5" cy="4.5" r=".35"/><circle cx="6.5" cy="0.5" r=".35"/><circle cx="6.5" cy="1.5" r=".35"/><circle cx="6.5" cy="2.5" r=".35" class="on"/><circle cx="6.5" cy="3.5" r=".35"/><circle cx="6.5" cy="4.5" r=".35"/></svg>
+      <span>Ultra Transcribe</span>
+    </div>
+    <p class="footer-consent">Built for consensual meetings. Let participants know when you&nbsp;record.</p>
+    <ul class="footer-links">
+      <li><a class="link" href="https://github.com/Ashref-dev/ultra-meet-v2" target="_blank" rel="noopener" data-href="repoUrl">GitHub<span class="sr-only"> (opens in a new&nbsp;tab)</span></a></li>
+      <li><a class="link" href="https://github.com/Ashref-dev/ultra-meet-v2/releases" target="_blank" rel="noopener" data-href="releasesUrl">Release notes<span class="sr-only"> (opens in a new&nbsp;tab)</span></a></li>
+      <li>By <a class="link" href="https://achraf.tn" target="_blank" rel="noopener" data-href="author.url">achraf.tn<span class="sr-only"> (opens in a new&nbsp;tab)</span></a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>
