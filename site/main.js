@@ -186,23 +186,6 @@
       paths.forEach((list, who) => list.forEach((path, q) => { if (path) { ctx.fillStyle = shadeFills[who][q]; ctx.fill(path); } }));
       if (this.halo > 0.02 || this.ripples.length) this.drawLight();
     }
-    // Every lit dot of the last frame, in canvas coordinates, with its fill: the morph's starting points.
-    litDots() {
-      const out = [];
-      const { pitch, rows, center } = this;
-      for (let c = 0; c < this.cols; c++) {
-        const reach = this.lit[c];
-        if (!(reach >= 0)) continue;
-        const who = this.sample(this.pos + c)[1];
-        const from = Math.max(0, Math.ceil(center - reach));
-        const to = Math.min(rows - 1, Math.floor(center + reach));
-        for (let row = from; row <= to; row++) {
-          const q = Math.round(Math.min(1, Math.abs(row - center) / Math.max(1, reach + 0.5)) * (SHADES - 1));
-          out.push({ x: c * pitch + pitch / 2, y: this.yInset + row * pitch + pitch / 2, fill: shadeFills[who][q] });
-        }
-      }
-      return out;
-    }
     // The pointer's soft halo and a tap's ripple: unlit dots take on the ink color for a moment.
     drawLight() {
       const { ctx, pitch, r, cols, rows, center } = this;
@@ -259,7 +242,7 @@
     last = now;
     loopId = [...fields].some((f) => f.running) ? requestAnimationFrame(tick) : 0;
   }
-  // Anything with { running, step(dt, now) } can join the one loop: dot fields, the recreated app, the morph.
+  // Anything with { running, step(dt, now) } can join the one loop: dot fields and the recreated app.
   function wake() { if (!loopId) { last = performance.now(); loopId = requestAnimationFrame(tick); } }
 
   function runField(field, host, step) {
@@ -618,22 +601,6 @@
       }
     }
   }
-  // The lit dots of a live waveform, in its 356 x 64 box: where the morph's dots land.
-  function waveLit(history) {
-    const out = [];
-    for (let c = 0; c < WAVE.cols; c++) {
-      const { reach, deep, light, alpha } = waveColumn(history, true, c);
-      if (alpha !== 1 || reach < 0) continue;
-      for (let r = 0; r < WAVE.rows; r++) {
-        const dist = Math.abs(r - WAVE.mid);
-        if (dist > reach) continue;
-        const [x, y] = wavePoint(c, r);
-        out.push({ x, y, fill: rgba(mix(deep, light, Math.min(1, dist / Math.max(1, reach + 0.5))), 1) });
-      }
-    }
-    return out;
-  }
-
   // The conversation map from TranscriptViews.swift: two rows of dots at a 5 pt pitch, You above, Colleagues below.
   function drawMap(canvas) {
     const w = canvas.clientWidth;
@@ -758,7 +725,7 @@
   const wave = $("[data-panel-wave]", scene);
   const demo = { step: 0, timers: [], t: 0, history: [], shown: 0, talk: { you: 0, col: 0 }, rand: seeded(5) };
   const later = (fn, ms) => demo.timers.push(setTimeout(fn, ms));
-  // The recreated app joins the shared loop; it runs only while the stage is on screen, and holds still during the morph.
+  // The recreated app joins the shared loop; it runs only while the stage is on screen.
   const demoTask = { running: false, active: false, visible: false, step: () => false };
   fields.add(demoTask);
   function syncDemo() {
@@ -766,7 +733,7 @@
     if (demoTask.running) wake();
   }
   function runDemo(fn) {
-    demoTask.step = (dt, now) => { if (!morph.active) fn(dt, now); return false; };
+    demoTask.step = (dt, now) => { fn(dt, now); return false; };
     demoTask.active = true;
     syncDemo();
   }
@@ -776,24 +743,6 @@
     demoTask.active = false;
     syncDemo();
   }
-  // Fills the recorder with the first seconds of the meeting at once.
-  function seedDemo(t) {
-    const rand = seeded(5);
-    Object.assign(demo, { t, history: [], talk: { you: 0, col: 0 }, rand });
-    for (let s = 0; s < t; s += SAMPLE) {
-      const v = levelsAt(s, rand);
-      demo.history.push(v);
-      if (v.you > 0.12) demo.talk.you += SAMPLE;
-      if (v.col > 0.12) demo.talk.col += SAMPLE;
-    }
-    const lines = SCRIPT.filter((l) => t >= l.to + 0.35);
-    demo.shown = lines.length;
-    setLines(scene, lines);
-    setTalk(scene, demo.talk.you / Math.max(0.01, demo.talk.you + demo.talk.col));
-    $("[data-timer]", scene).textContent = stamp(t);
-    drawWave(wave, demo.history, true);
-  }
-
   function runRecorder() {
     scene.dataset.rec = "ready";
     $("[data-timer]", scene).textContent = "00:00";
@@ -904,113 +853,6 @@
     }, { rootMargin: `-${top}px 0px -${innerHeight - top - 1}px 0px` });
     steps.forEach((s) => stepObserver.observe(s));
   }
-
-  // ---------- The morph: lit dots of the hero waveform travel into the recorder's waveform ----------
-  // Wide screens only. Progress is a pure function of scroll, so it reverses when scrolling up. Positions are
-  // cached from layout on resize; the frame only reads the cached scroll position.
-  const wide = matchMedia("(min-width: 1100px)");
-  const morph = { running: false, active: false, failed: false, p: 0, sy: 0, geo: null, parts: null, canvas: null, ctx: null };
-  fields.add(morph);
-  const outExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
-  const morphOn = () => wide.matches && desktop.matches && !reduce.matches && hero && stepObserver;
-  function morphGeometry() {
-    const sticky = $(".stage-sticky");
-    const f = hero.fieldEl.getBoundingClientRect();
-    const st = sticky.getBoundingClientRect();
-    const w = wave.getBoundingClientRect();
-    const col = $(".stage-col").getBoundingClientRect();
-    const stickyTop = parseFloat(getComputedStyle(sticky).top) || 0;
-    const hold = 80; // below the nav: where the dots wait while the hero scrolls away
-    const g = {
-      hold, fieldLeft: f.left, sA: f.top + scrollY - hold, s1: col.top + scrollY - stickyTop,
-      waveLeft: w.left, waveTop: stickyTop + (w.top - st.top), scale: w.width / WAVE.W, vw: innerWidth, vh: innerHeight,
-    };
-    return g.s1 > g.sA + 200 ? g : null;
-  }
-  function beginMorph(g) {
-    if (hero.stopped || demo.step !== 1 || scene.dataset.rec !== "live") return false;
-    const all = hero.field.litDots();
-    if (all.length < 40) return false;
-    const rand = seeded(7);
-    const count = Math.min(220, all.length);
-    const stride = all.length / count;
-    const src = Array.from({ length: count }, (_, i) => all[Math.min(all.length - 1, Math.floor(i * stride + rand() * stride))]);
-    if (demo.history.length < WAVE.cols || waveLit(demo.history).length < 40) seedDemo(5.2);
-    const dst = waveLit(demo.history);
-    if (!dst.length) return false;
-    src.sort((a, b) => a.x - b.x);
-    dst.sort((a, b) => a.x - b.x);
-    morph.parts = src.map((s, i) => {
-      const d = dst[Math.min(dst.length - 1, Math.floor((i * dst.length) / count))];
-      return { sx: g.fieldLeft + s.x, sy: g.hold + s.y, tx: g.waveLeft + d.x * g.scale, ty: g.waveTop + d.y * g.scale, from: s.fill, to: d.fill, delay: (0.22 * i) / count, arc: 24 + rand() * 56 };
-    });
-    morph.rs = hero.field.r;
-    morph.rt = (WAVE.d / 2) * g.scale;
-    if (!morph.canvas) {
-      morph.canvas = document.createElement("canvas");
-      morph.canvas.className = "morph";
-      morph.canvas.setAttribute("aria-hidden", "true");
-      document.body.append(morph.canvas);
-    }
-    morph.canvas.style.display = "block";
-    morph.ctx = fitCanvas(morph.canvas, g.vw, g.vh, 2);
-    morph.active = true;
-    return true;
-  }
-  function endMorph() {
-    morph.failed = false;
-    if (!morph.active) return;
-    morph.active = false;
-    morph.parts = null;
-    morph.canvas.style.display = "none";
-    hero.fieldEl.style.opacity = "";
-    wave.style.opacity = "";
-  }
-  function drawMorph(p) {
-    const { ctx, geo: g } = morph;
-    ctx.clearRect(0, 0, g.vw, g.vh);
-    const paths = new Map();
-    for (const q of morph.parts) {
-      const e = outExpo(clamp((p - q.delay) / 0.78, 0, 1));
-      const x = q.sx + (q.tx - q.sx) * e;
-      const y = q.sy + (q.ty - q.sy) * e - Math.sin(Math.PI * e) * q.arc;
-      const r = morph.rs + (morph.rt - morph.rs) * e;
-      const fill = e < 0.6 ? q.from : q.to;
-      let path = paths.get(fill);
-      if (!path) paths.set(fill, (path = new Path2D()));
-      path.moveTo(x + r, y);
-      path.arc(x, y, r, 0, Math.PI * 2);
-    }
-    ctx.globalAlpha = p > 0.93 ? (1 - p) / 0.07 : 1;
-    paths.forEach((path, fill) => { ctx.fillStyle = fill; ctx.fill(path); });
-    hero.fieldEl.style.opacity = String(1 - clamp(p / 0.12, 0, 1));
-    wave.style.opacity = String(clamp((p - 0.9) / 0.1, 0, 1));
-  }
-  morph.step = () => {
-    morph.running = false;
-    const g = morph.geo;
-    if (!g) return false;
-    const p = clamp((morph.sy - g.sA) / (g.s1 - g.sA), 0, 1);
-    morph.p = p;
-    if (p <= 0 || p >= 1) { endMorph(); return false; }
-    if (!morph.active) {
-      if (morph.failed) return false;
-      if (!beginMorph(g)) { morph.failed = true; return false; }
-    }
-    drawMorph(p);
-    return false;
-  };
-  function onMorphScroll() {
-    if (!morphOn()) { if (morph.active) endMorph(); return; }
-    morph.sy = scrollY;
-    if (!morph.geo) morph.geo = morphGeometry();
-    if (!morph.geo) return;
-    const p = clamp((morph.sy - morph.geo.sA) / (morph.geo.s1 - morph.geo.sA), 0, 1);
-    if (morph.active || (p > 0 && p < 1) || p !== morph.p) { morph.running = true; wake(); }
-  }
-  addEventListener("scroll", onMorphScroll, { passive: true });
-  addEventListener("resize", () => { morph.geo = null; endMorph(); onMorphScroll(); });
-  if (document.fonts) document.fonts.ready.then(() => { morph.geo = null; });
 
   // ---------- Small screens: each step gets its own surface, built as it comes near ----------
   let sequence = null;

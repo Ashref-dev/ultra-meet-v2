@@ -1,5 +1,5 @@
 // Every URL, version and constant the page uses. The HTML carries the same fallback links so it works without JavaScript.
-// The JSON-LD block and assets/og.png carry no version on purpose; the version shown on the page comes from GitHub,
+// The JSON-LD block and assets/og-card.png carry no version on purpose; the version shown on the page comes from GitHub,
 // with fallbackVersion below as the value the HTML ships with. Update both at release.
 window.ULTRA = Object.freeze({
   name: "Ultra Transcribe",

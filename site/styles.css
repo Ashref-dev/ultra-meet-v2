@@ -395,11 +395,6 @@ h3 {
 .privacy.sent .pv-notes li:nth-child(2) { transition-delay: 140ms; }
 .privacy.sent .pv-notes li:nth-child(3) { transition-delay: 280ms; }
 .privacy.instant .pv-notes li { transition: none; }
-  display: inline-flex; align-items: center; gap: 6px; height: 30px; margin-top: 20px; padding: 0 12px;
-  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); box-shadow: var(--shadow-btn);
-  font: 600 12.5px/1 var(--sans); color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent;
-  transition: transform 160ms var(--ease), border-color 160ms var(--ease);
-}
 
 .stage-sticky {
   position: sticky;
@@ -650,7 +645,6 @@ h3 {
 [data-step="4"] .sc-vrow:nth-child(6) { animation-delay: 240ms; }
 
 /* The hero's dots travelling into the recorder: one fixed canvas, only while it runs. */
-.morph { position: fixed; inset: 0; z-index: 40; width: 100vw; height: 100vh; pointer-events: none; }
 
 /* One surface in front per step. Stopping a recording opens the meeting, as in the app. */
 [data-step="1"] .sc-s-win, [data-step]:not([data-step="1"]) .sc-s-panel {
