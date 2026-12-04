@@ -61,7 +61,7 @@ enum Superwhisper {
         request.timeoutInterval = 900
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
-        return try JSONDecoder().decode(ScribeTranscript.self, from: await send(request))
+        return try JSONDecoder().decode(ScribeTranscript.self, from: await send(request, retries: 1))
     }
     static func analyze(meeting: Meeting, system: String, input: String, model: String, credentials: SuperwhisperCredentials) async throws -> MeetingAnalysis {
         guard !meeting.keptSegments.isEmpty else { throw AppError.message("There’s no transcript to analyze yet.") }
@@ -104,15 +104,25 @@ enum Superwhisper {
         request.setValue("macos", forHTTPHeaderField: "x-platform")
         return request
     }
-    private static func send(_ request: URLRequest) async throws -> Data {
+    /// `retries` repeats a request that failed on the way (time-out, lost connection, rate limit, server error) after
+    /// a short pause, so a long upload isn't lost to one bad moment.
+    private static func send(_ request: URLRequest, retries: Int = 0) async throws -> Data {
         let data: Data
         let response: URLResponse
         do { (data, response) = try await session.data(for: request) }
         catch let error as URLError where error.code == .cancelled { throw CancellationError() }
+        catch let error as URLError where retries > 0 && [.timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost].contains(error.code) {
+            try await Task.sleep(for: .seconds(3))
+            return try await send(request, retries: retries - 1)
+        }
         catch let error as URLError where error.code == .timedOut { throw AppError.message("Superwhisper took too long to answer. Try again.") }
         catch is URLError { throw AppError.message("Couldn’t reach Superwhisper. Check your internet connection.") }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard !(200..<300).contains(status) else { return data }
+        if retries > 0 && (status == 429 || status >= 500) {
+            try await Task.sleep(for: .seconds(3))
+            return try await send(request, retries: retries - 1)
+        }
         switch status {
         case 401: throw AppError.message("Superwhisper didn’t accept your credentials. Connect again in Settings → Mode.")
         case 403: throw AppError.message("Superwhisper refused the request (403). Check your credentials in Settings → Mode, or try again later.")
@@ -180,7 +190,10 @@ enum Scribe {
                 let speaker = word.speakerID ?? line.speaker
                 let ended = line.text.trimmingCharacters(in: .whitespaces).last.map { ".?!؟。".contains($0) } ?? false
                 let length = word.start - line.start
-                if speaker == line.speaker && word.start - line.end <= 1.5 && !(ended && length > 15) && length <= 40 {
+                // A finished sentence followed by another script (English, then Arabic) is a new line, so each line
+                // has one language and one voice.
+                let switchedScript = ended && isArabic(word.text) != isArabic(line.text)
+                if speaker == line.speaker && word.start - line.end <= 1.5 && !(ended && length > 15) && length <= 40 && !switchedScript {
                     line.text += word.text
                     line.end = max(line.end, word.end)
                     if let logprob = word.logprob { line.logprobs.append(logprob) }
@@ -200,16 +213,20 @@ enum Scribe {
                                      confidence: line.logprobs.isEmpty ? nil : (exp(line.logprobs.reduce(0, +) / Double(line.logprobs.count)) * 1000).rounded() / 1000)
         }
     }
+    /// Mostly Arabic-script letters.
+    static func isArabic(_ text: String) -> Bool {
+        let letters = text.unicodeScalars.filter(\.properties.isAlphabetic)
+        let arabic = letters.filter { (0x0600...0x06FF).contains($0.value) || (0x0750...0x077F).contains($0.value) || (0x08A0...0x08FF).contains($0.value) || (0xFB50...0xFEFF).contains($0.value) }.count
+        return !letters.isEmpty && arabic * 2 > letters.count
+    }
     /// Scribe names one language per file. Lines mostly in Arabic script are Arabic (or the Persian or Urdu it heard).
     /// Other lines are told apart among the other languages the user speaks with Apple's on-device language
     /// recognizer (English or French, say), or take the detected language, or the one other language they speak.
     static func language(of text: String, detected code: String?, chosen: [String]) -> String? {
         let arabicScript = ["Arabic", "Persian", "Urdu"]
         let detected = code.flatMap { Locale(identifier: "en_US").localizedString(forLanguageCode: $0) }.map { $0.components(separatedBy: " (").first ?? $0 }
-        let letters = text.unicodeScalars.filter(\.properties.isAlphabetic)
-        guard !letters.isEmpty else { return detected }
-        let arabic = letters.filter { (0x0600...0x06FF).contains($0.value) || (0x0750...0x077F).contains($0.value) || (0x08A0...0x08FF).contains($0.value) || (0xFB50...0xFEFF).contains($0.value) }.count
-        if arabic * 2 > letters.count { return detected.flatMap { arabicScript.contains($0) ? $0 : nil } ?? "Arabic" }
+        guard text.unicodeScalars.contains(where: \.properties.isAlphabetic) else { return detected }
+        if isArabic(text) { return detected.flatMap { arabicScript.contains($0) ? $0 : nil } ?? "Arabic" }
         let others = chosen.filter { !arabicScript.contains($0) }
         if others.count > 1, text.split(separator: " ").count >= 3, let recognized = recognized(text, among: others) { return recognized }
         if let detected, !arabicScript.contains(detected) { return detected }

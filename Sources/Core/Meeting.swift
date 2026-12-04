@@ -241,10 +241,18 @@ struct Meeting: Codable, Identifiable {
         let lines = kept.map { "[\(Self.timestamp($0.start))] \($0.speaker): \($0.text)\($0.isUncertain ? " [unclear]" : "")" }
         return header.joined(separator: "\n") + "\n\nTranscript:\n" + lines.joined(separator: "\n")
     }
-    /// Seconds per label ("You", "Mohamed", "Colleague 2"), longest first.
+    /// Seconds per label ("You", "Mohamed", "Colleague 2"), longest first; equal times in order of first speaking.
     var talkTimeBySpeaker: [(name: String, seconds: Double)] {
-        keptSegments.reduce(into: [String: Double]()) { $0[$1.speaker, default: 0] += $1.duration }
-            .map { (name: $0.key, seconds: $0.value) }.sorted { $0.seconds > $1.seconds }
+        var order: [String] = []
+        var seconds: [String: Double] = [:]
+        for line in keptSegments {
+            if seconds[line.speaker] == nil { order.append(line.speaker) }
+            seconds[line.speaker, default: 0] += line.duration
+        }
+        return order.enumerated().sorted { a, b in
+            let (x, y) = (seconds[a.element] ?? 0, seconds[b.element] ?? 0)
+            return x == y ? a.offset < b.offset : x > y
+        }.map { (name: $0.element, seconds: seconds[$0.element] ?? 0) }
     }
     var shareableNotes: String {
         (notesStale == true ? "> These notes belong to an earlier transcription.\n\n" : "") + summary

@@ -8,6 +8,9 @@
 - **Clear speaker labels.** Your microphone is recorded as **You** and your Mac's call audio as **Colleagues**, on separate tracks. Recording never changes what you hear: a Bluetooth headset's microphone is left closed so it keeps playing in full quality.
 - **Transcribed on your Mac, while you talk.** Qwen3-ASR runs locally on Apple Silicon by default, with Whisper, Cohere, Parakeet, Granite and Voxtral one download away, and the transcript is ready seconds after you stop. Quiet voices and whispers are picked up. Audio is never uploaded.
 - **Multilingual by design.** People can switch languages sentence by sentence; you choose which languages your meetings use.
+- **Two modes.** On this Mac: local speech models and OpenRouter notes, nothing uploaded. Superwhisper cloud: ElevenLabs Scribe v2 and the language models of your Superwhisper plan (Sonnet, Haiku, GPT, Gemini), through your own account.
+- **Knows who is who.** Add the people you meet once; colleagues are told apart by voice on your Mac and named in every meeting after. Pick who is on the call in advance, or let Slack huddles fill it in.
+- **Ask your meetings.** Questions across every meeting, answered with links to the exact lines, by your own OpenAI, Anthropic or OpenRouter key, or the Codex or Claude Code CLI you're signed in to.
 - **AI notes on demand.** Click **Analyze with AI** to send the transcript text to the OpenRouter model you choose, with templates for different kinds of meetings.
 
 Ultra Transcribe is built for consensual meetings. Let participants know when you record.
@@ -30,12 +33,20 @@ Updates: Settings → Credits checks for new releases and installs them in place
 - **Trim a meeting:** drag the orange handles on the conversation map, or right-click a line and choose Start Meeting Here or End Meeting Here. The cut part is left out of the transcript, playback, AI notes, export and copy. Nothing is deleted; Restore brings it back.
 - **Trash a meeting:** swipe left on its library row to reveal the round Trash button, then click and confirm. The meeting and its audio move to the Finder Trash for recovery. Recording and processing meetings cannot be trashed.
 - **Versus mode (experimental):** a meeting's **Versus** tab (EXP) compares speech models on that meeting. Choose downloaded models; each transcribes the meeting on this Mac, one after another, then the transcripts sit side by side, one row per stretch of speech, with the words only one model heard marked. Each model shows its lines, words, unsure and missed lines and how long it took. Show only the lines where they differ, click a line to hear it, copy the comparison, or use a model for new meetings. The meeting's own transcript never changes; recordings and transcriptions always go first.
+- **Modes:** Settings → Mode switches between On this Mac and Superwhisper cloud. Superwhisper mode lists exactly what it uses: your license key, signature and request ID in the Keychain, the meeting audio after Stop, and the transcript text for notes. If Scribe can't transcribe a meeting, a downloaded local model can take over (Settings → Transcription).
+- **People and voices:** Settings → People holds you (with the names colleagues call you) and the people you meet, with roles and nicknames. After every transcription the Mac audio is split into voices on this Mac and matched to people whose voice it knows; click a colleague's name in a transcript to say who it is, and their voice is learned. Before or during a recording, the panel's **With** row says who is on the call; with one colleague, every line is theirs.
+- **Spelling:** Settings → Transcription → Always write fixes names in every transcript (Ashraf → Achraf), close misspellings of Names and terms are corrected, and correcting a word offers to remember it. AI notes point out misspelled names, with no extra request.
+- **Calls:** Ultra Transcribe offers to record when Slack, Zoom, Teams, FaceTime or a browser call starts using the microphone, and stops a few seconds after the call ends (Settings → Recording). Settings → Integrations can read names from Slack huddles and the calendar.
+- **Folders and export:** drag meetings onto folder pills in the library. Export as Markdown (also with Obsidian properties), Word or subtitles; Settings → Integrations can keep a Markdown copy of every meeting in a folder such as an Obsidian vault. Copying AI notes pastes with formatting in Notion, Docs and Notes.
+- **Ask:** ⌘K in the library asks across all meetings, a folder or one meeting. Every claim links to the line it came from.
+- **Command line:** Settings → Integrations installs `ultra`: `ultra list`, `ultra search pricing`, `ultra show latest`, `ultra start`, `ultra stop`.
 - **AI notes → Analyze with AI** produces a summary, discussion, decisions, action items for you and for your colleagues, and open questions. The model also gets talk time per side, the languages heard, your typed notes and which lines were unclear. Automatically named meetings get a descriptive title.
 
 | Shortcut | Action |
 |---|---|
 | ⌃⌥⌘R | Start or stop recording, from any app |
 | ⌘N | Start recording |
+| ⌘K | Ask your meetings |
 | ⌘⇧P | Pause or resume |
 | ⌘⇧S | Stop and transcribe |
 | ⌘L | Meeting library |
@@ -88,7 +99,9 @@ On a 12-minute English and Saudi Arabic meeting, limiting detection to English a
 - Audio and transcripts stay in `~/Library/Application Support/UltraTranscribe`. Transcribed meetings keep their audio as lossless FLAC, about 110 MB per hour for both tracks.
 - Nothing is sent anywhere unless you click Analyze with AI, validate a key, open the model catalog, download a model or install an update. The daily update check only reads the public release list on GitHub, and can be turned off in Settings → Credits.
 - Optional cloud models: if you choose ElevenLabs Scribe in Settings → Transcription, each meeting's audio is uploaded through your Superwhisper account after you stop. Choosing Superwhisper for AI notes sends the transcript text, as OpenRouter does. Neither is used unless you pick it.
-- Your OpenRouter key and Superwhisper credentials are stored in the macOS Keychain.
+- Your OpenRouter, OpenAI and Anthropic keys and Superwhisper credentials are stored in the macOS Keychain. Ask never uses your Superwhisper plan.
+- Voiceprints are computed and kept on this Mac (`people.json` in the library) and never sent anywhere.
+- The app's windows are hidden from screen sharing, recordings and screenshots by default (Settings → General).
 - Audio of transcribed meetings is deleted after the retention period you choose; transcripts and notes are kept.
 
 ## Build from source

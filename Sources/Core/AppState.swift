@@ -100,6 +100,7 @@ final class AppState: ObservableObject {
     /// Reads the OpenRouter key; tests replace it so they never touch the real Keychain.
     var readKey: () -> String = Keychain.read
     var readCloud: () -> SuperwhisperCredentials? = SuperwhisperCredentials.stored
+    var readAskKey: (AskProvider) -> String? = { $0.storedKey() }
     /// Window routing, provided by the application delegate.
     var showMeeting: (UUID?) -> Void = { _ in }
     var showSettings: (SettingsPane) -> Void = { _ in }

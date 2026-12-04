@@ -17,7 +17,7 @@ final class AskSession: ObservableObject {
     @Published private(set) var answering = false
     private var task: Task<Void, Never>?
 
-    func ask(_ question: String, meetings: [Meeting], provider: AskProvider, model: String) {
+    func ask(_ question: String, meetings: [Meeting], provider: AskProvider, model: String, key: @escaping (AskProvider) -> String?) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !answering else { return }
         let history = turns.filter { $0.finished && $0.failure == nil }.suffix(4)
@@ -42,7 +42,7 @@ final class AskSession: ObservableObject {
             let system = AskPrompt.system(today: Date()) + "\n\nMeetings:\n\n" + context.text
             let messages = history.flatMap { [AskMessage(role: .user, text: $0.question), AskMessage(role: .assistant, text: $0.answer)] } + [AskMessage(role: .user, text: question)]
             do {
-                for try await delta in AskClient.stream(provider: provider, model: model, system: system, messages: messages, key: provider.storedKey()) {
+                for try await delta in AskClient.stream(provider: provider, model: model, system: system, messages: messages, key: key(provider)) {
                     self.update { $0.answer += delta }
                 }
                 self.update { $0.finished = true }

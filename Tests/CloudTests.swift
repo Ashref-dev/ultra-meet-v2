@@ -61,6 +61,25 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(lines[1].end, 1.8)
     }
 
+    func testASentenceInAnotherScriptStartsANewLine() throws {
+        let json = """
+        {"language_code":"ara","words":[
+          {"text":"Ready","start":0.0,"end":0.3,"type":"word","speaker_id":"speaker_0"},
+          {"text":" ","start":0.3,"end":0.35,"type":"spacing","speaker_id":"speaker_0"},
+          {"text":"now.","start":0.35,"end":0.6,"type":"word","speaker_id":"speaker_0"},
+          {"text":" ","start":0.6,"end":0.7,"type":"spacing","speaker_id":"speaker_0"},
+          {"text":"ممتاز","start":0.7,"end":1.1,"type":"word","speaker_id":"speaker_0"},
+          {"text":" ","start":1.1,"end":1.2,"type":"spacing","speaker_id":"speaker_0"},
+          {"text":"OK","start":1.2,"end":1.4,"type":"word","speaker_id":"speaker_0"}
+        ]}
+        """
+        let lines = Scribe.lines(try JSONDecoder().decode(ScribeTranscript.self, from: Data(json.utf8)), source: "system", chosen: ["English", "Arabic"])
+        XCTAssertEqual(lines.map(\.text), ["Ready now.", "ممتاز OK"], "a switch mid-sentence stays on the line")
+        XCTAssertEqual(lines.map(\.language), ["English", "Arabic"])
+        XCTAssertEqual(Scribe.language(of: "Nous allons livrer la version vendredi prochain.", detected: "ara", chosen: ["English", "French", "Arabic"]), "French")
+        XCTAssertEqual(Scribe.language(of: "We will ship the build next Friday.", detected: "ara", chosen: ["English", "French", "Arabic"]), "English")
+    }
+
     func testOneVoiceKeepsThePlainSpeakerName() throws {
         let json = #"{"language_code":"eng","words":[{"text":"Hello","start":0,"end":0.4,"type":"word","speaker_id":"speaker_0"}]}"#
         let lines = Scribe.lines(try JSONDecoder().decode(ScribeTranscript.self, from: Data(json.utf8)), source: "microphone", chosen: [])

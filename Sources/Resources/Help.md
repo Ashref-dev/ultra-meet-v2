@@ -4,6 +4,14 @@ Ultra Transcribe lives in the menu bar. Click the dot-matrix icon for the record
 
 **Record.** Choose who gets recorded with the You (microphone, green) and Colleagues (Mac audio, orange) toggles, then Start recording. The meeting is created and named automatically; rename it any time by clicking its name. While recording, the panel shows talk time per side and a note field; Return starts a new line and everything you write is saved to the meeting. Get everyone’s consent before recording.
 
+**Modes.** Settings → Mode chooses On this Mac (local speech models, OpenRouter notes, nothing uploaded) or Superwhisper cloud (ElevenLabs Scribe v2 and your Superwhisper plan's language models, through your account; the pane lists exactly what is sent). Superwhisper mode can fall back to a downloaded local model when an upload fails.
+
+**People and voices.** Settings → People lists you and the people you meet. After each transcription, voices on the Mac audio are told apart on this Mac and named when they match someone. Click a colleague's name in a transcript to say who it is; their voice is learned. The panel's With row says who is on the call before or during a recording; the meeting's people button in its header changes it later and identifies voices again.
+
+**Calls.** Ultra Transcribe offers to record when a call app starts using the microphone and stops a few seconds after the call ends, with a notification to keep recording (Settings → Recording). Settings → Integrations reads names from Slack huddles (needs Accessibility) and the calendar.
+
+**Ask.** ⌘K in the library, or Ask your meetings in the sidebar, answers questions across meetings, a folder or one meeting, with links to the lines quoted. It uses your own key or Codex or Claude Code CLI (Settings → Ask), never your Superwhisper plan.
+
 **Microphone.** Settings → Recording → Records You chooses the microphone. Automatic uses your default input, except a Bluetooth headset: opening its microphone switches it to call quality and makes everything you hear through it muffled, so your Mac's microphone records you instead. Switching speakers, headphones or microphones during a meeting is fine; recording moves to the new device.
 
 **Transcribe.** With Transcribe while recording on (Settings → Transcription), lines appear in the panel during the meeting and Stop only finishes the last moments. Stop opens the transcript, grouped by You and Colleagues. Quiet voices and whispers are picked up; only silence is skipped. With a local model, audio never leaves the Mac. The optional cloud model, ElevenLabs Scribe (Settings → Cloud), uploads each meeting's audio after you stop and tells several colleagues apart as Colleague 1, Colleague 2. Settings → Transcription sets the model and the languages people speak; choosing only those (for example English and Arabic) prevents short sounds from being read as other languages.
@@ -24,4 +32,4 @@ Ultra Transcribe lives in the menu bar. Click the dot-matrix icon for the record
 
 **Updates.** Settings → Credits checks GitHub for new versions and installs them after verifying the signature; the app also checks daily and notifies you. Settings → General → Run Again reopens the first-run setup.
 
-Shortcuts: ⌃⌥⌘R start or stop from any app, ⌘N start recording, ⌘⇧P pause/resume, ⌘⇧S stop, ⌘L library, ⌘F search, ↑ and ↓ move between meetings, ⌫ moves one to the Trash after confirming, Space plays or pauses a meeting's audio, ⌘1 to ⌘4 switch tabs, ⌘⇧C copy the open tab, ⌘⇧E export, ⌃⌘S toggle sidebar, ⌘O import audio, ⌘, settings.
+Shortcuts: ⌃⌥⌘R start or stop from any app, ⌘N start recording, ⌘K ask your meetings, ⌘⇧P pause/resume, ⌘⇧S stop, ⌘L library, ⌘F search, ↑ and ↓ move between meetings, ⌫ moves one to the Trash after confirming, Space plays or pauses a meeting's audio, ⌘1 to ⌘4 switch tabs, ⌘⇧C copy the open tab, ⌘⇧E export, ⌃⌘S toggle sidebar, ⌘O import audio, ⌘, settings.

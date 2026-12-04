@@ -2,6 +2,25 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org): `0.x` releases may still change behavior between minor versions.
 
+## 0.8.0 · 2026-12-04
+
+- Two modes, chosen in Settings → Mode: **On this Mac** (local speech models, OpenRouter notes, nothing uploaded) and **Superwhisper cloud** (ElevenLabs Scribe v2 and your Superwhisper plan's language models). The Mode pane lists exactly what Superwhisper mode reads and sends. Settings from 0.7.3 move to the matching mode. When Scribe can't transcribe a meeting, a downloaded local model can take over.
+- **People.** Settings → People holds you, with the names colleagues call you, and the people you meet, with roles and nicknames. AI notes get this list for every meeting and tell you apart from a colleague who shares your first name.
+- **Voices recognized on this Mac.** After each transcription, the Mac audio is split into voices with an on-device speaker model and matched to people whose voice is known. Click a colleague's name in a transcript to say who it is; their voice is learned for next time. A name is filled in only on a clear match; close matches are suggested. Scribe's own speaker numbers are no longer shown.
+- **Who is on the call.** The panel's With row picks people before or during a recording; with one colleague, every Mac audio line is theirs and their voice is learned. The meeting header shows everyone heard and identifies voices again.
+- **Spelling.** Always write rules fix names in every transcript, close misspellings of Names and terms are corrected (never real words), correcting a word offers to remember it, and AI notes point out misspelled names without an extra request.
+- **Calls.** An offer to record when Slack, Zoom, Teams, FaceTime or a browser call starts using the microphone, and an automatic stop a few seconds after the call ends or after 15 minutes of silence, with Keep Recording. Both are in Settings → Recording and cost nothing while idle.
+- **Slack huddles and calendar** (Settings → Integrations, off by default): names from the huddle fill in who is on the call and name colleague lines; the calendar event happening now names the meeting.
+- **Ask your meetings** (⌘K): questions across all meetings, a folder or one meeting, answered with links to the lines quoted, by your own OpenAI, Anthropic or OpenRouter key, or the Codex or Claude Code CLI you're signed in to. Never your Superwhisper plan.
+- **AI notes cite the transcript.** Decisions, action items and open questions end with the time they come from; click it to play from there.
+- **Folders** in the library, with drag and drop.
+- **Export** as Markdown (plain or with Obsidian properties), Word, subtitles (SRT) or plain text. Settings → Integrations can keep a Markdown copy of every meeting in a folder, never overwriting a copy you edited. Copying AI notes pastes with formatting.
+- **`ultra` command-line tool**: list, search, show, start and stop.
+- Scribe lines split where the language changes after a sentence, and English, French and other Latin-script lines are told apart on this Mac. Uploads retry once on a time-out or server error. A two-hour meeting uploads as a 16 MB file.
+- The app's windows are hidden from screen sharing and screenshots by default (Settings → General).
+- Settings → Credits → Copy diagnostics, for bug reports.
+- MIT license; third-party notices for the speaker model (CC BY 4.0) and code adapted from Cicada (Apache-2.0).
+
 ## 0.7.3 · 2026-10-25
 
 - Cloud models through Superwhisper, all optional. Settings → Cloud connects a Superwhisper account (import from swpipe or enter the license key, signature and request ID); the credentials are checked before they are saved to the Keychain.

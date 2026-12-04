@@ -103,7 +103,7 @@ struct AskSettings: View {
         }
     }
     func refresh() async {
-        for option in AskProvider.allCases where option.needsKey { saved[option] = option.storedKey() != nil }
+        for option in AskProvider.allCases where option.needsKey { saved[option] = state.readAskKey(option) != nil }
         for option in AskProvider.allCases where option.isCLI {
             if let url = await AskCLI.locate(option) { located[option] = await AskCLI.version(url) ?? "" } else { located[option] = nil }
         }
@@ -128,7 +128,7 @@ struct AskSettings: View {
         status = .checking
         let provider = provider, model = model
         Task {
-            do { status = .valid(try await AskClient.check(provider: provider, model: model, key: provider.storedKey())) }
+            do { status = .valid(try await AskClient.check(provider: provider, model: model, key: state.readAskKey(provider))) }
             catch { status = .invalid(error.localizedDescription) }
         }
     }

@@ -62,6 +62,10 @@ struct MarkdownNotes: View, Equatable {
     }
     func inline(_ line: String) -> some View {
         var text = (try? AttributedString(markdown: line, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(line)
+        for run in text.runs where run.link != nil {
+            text[run.range].foregroundColor = Theme.orangeText
+            if run.link?.scheme == "ultra-ask" { text[run.range].font = .system(size: 12, weight: .medium, design: .monospaced) }
+        }
         Self.linkCitations(in: &text, playable: seek != nil)
         return Text(text).font(.system(size: 14)).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
     }

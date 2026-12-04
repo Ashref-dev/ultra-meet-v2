@@ -60,7 +60,8 @@ struct AskView: View {
     }
     var suggestions: [String] {
         var list = ["What did we decide this week?", "What are my open action items?"]
-        if let colleague = state.colleagues.first { list.append("What did \(colleague.name.components(separatedBy: " ").first ?? colleague.name) ask me to do?") }
+        let mine = Set(([state.me?.name] + (state.me?.aliases ?? [])).compactMap { $0?.components(separatedBy: " ").first?.lowercased() })
+        if let colleague = state.colleagues.first(where: { !mine.contains($0.name.components(separatedBy: " ").first?.lowercased() ?? "") }) { list.append("What did \(colleague.name.components(separatedBy: " ").first ?? colleague.name) ask me to do?") }
         else { list.append("Which topics keep coming up?") }
         return list
     }
@@ -140,7 +141,7 @@ struct AskView: View {
     }
     func send(_ text: String) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !session.answering else { return }
-        session.ask(text, meetings: state.meetings, provider: provider, model: model)
+        session.ask(text, meetings: state.meetings, provider: provider, model: model, key: state.readAskKey)
         draft = ""
     }
 }
@@ -221,11 +222,14 @@ struct AskAnswer: View {
         var output = text
         let brackets = Dictionary(grouping: citations, by: \.range).sorted { $0.key.lowerBound > $1.key.lowerBound }
         for (range, items) in brackets {
+            var previous: String?
             let links = items.map { item -> String in
-                let label = item.seconds.map { "\(item.tag) \(Meeting.timestamp($0))" } ?? item.tag
+                let time = item.seconds.map { Meeting.timestamp($0) }
+                let label = previous == item.tag ? (time ?? item.tag) : [item.tag, time].compactMap { $0 }.joined(separator: " ")
+                previous = item.tag
                 return "[\(label)](ultra-ask://\(item.tag)/\(Int(item.seconds ?? 0)))"
             }
-            output.replaceSubrange(range, with: links.joined(separator: " "))
+            output.replaceSubrange(range, with: links.joined(separator: ", "))
         }
         return output
     }

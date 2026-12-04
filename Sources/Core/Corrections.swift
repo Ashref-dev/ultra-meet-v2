@@ -2,7 +2,7 @@ import AppKit
 
 /// Spelling fixes applied to every new transcript, local or cloud: the user's own rules first ("Ashraf" → "Achraf"),
 /// then close misspellings of their Names and terms ("Gratile" → "Greptile"). A close match is taken only when the
-/// heard word is long, starts with the same letter, is one or two edits away, and is not an English word, so ordinary
+/// heard word is long, starts with the same letter, is one edit away (two for terms of eight letters or more), and is not an English word, so ordinary
 /// words are never changed.
 enum Corrections {
     static func apply(_ segments: [TranscriptSegment], fixes: [SpellingFix], terms: [String], isWord: (String) -> Bool = Corrections.isEnglishWord) -> [TranscriptSegment] {
@@ -48,8 +48,9 @@ enum Corrections {
         var best: (term: String, distance: Int)?
         for term in terms {
             let target = term.lowercased()
-            guard target.first == lower.first, abs(target.count - lower.count) <= 2 else { continue }
-            let allowed = min(lower.count, target.count) >= 8 ? 2 : 1
+            // Inflections ("agent" for "Agents") are different words, not misspellings.
+            guard target.first == lower.first, abs(target.count - lower.count) <= 2, !target.hasPrefix(lower), !lower.hasPrefix(target) else { continue }
+            let allowed = target.count >= 8 ? 2 : 1
             let distance = editDistance(lower, target)
             guard distance > 0, distance <= allowed else { continue }
             if best.map({ distance < $0.distance }) ?? true { best = (term, distance) }
