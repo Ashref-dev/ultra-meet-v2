@@ -25,10 +25,12 @@
 	<key>NSAccentColorName</key>
 	<string>AccentColor</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Records your colleagues from call audio, labeled “Colleagues”, on this Mac. No screen capture, no video, no audio uploads.</string>
+	<string>Records your colleagues from call audio, labeled “Colleagues”. No screen capture and no video.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Ultra Transcribe reads the event happening when you record, to name the meeting and know who is on the call. Only when you turn this on in Settings → Integrations.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Records your voice, labeled “You”, for meeting transcripts made on this Mac. Audio is never uploaded.</string>
+	<string>Records your voice, labeled “You”, for meeting transcripts. In Local mode, audio never leaves this Mac.</string>
 </dict>
 </plist>

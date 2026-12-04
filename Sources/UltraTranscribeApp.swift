@@ -47,6 +47,11 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         let event = NSAppleEventManager.shared().currentAppleEvent
         let launchedAtLogin = event?.eventID == kAEOpenApplication && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         if Notifier.available { UNUserNotificationCenter.current().delegate = self }
+        Notifier.registerCategories()
+        state.applyWindowPrivacy = { [weak self] in self?.applyWindowPrivacy() }
+        applyWindowPrivacy()
+        state.applyCallWatching()
+        state.listenForCommands()
         state.updater.onFound = { release in
             let version = release.version?.description ?? release.tag
             guard UserDefaults.standard.string(forKey: "notifiedVersion") != version else { return }
@@ -61,6 +66,12 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             if self.state.preferences.setupDone { controller.showPanel() } else { self.showSetup() }
         }
     }
+    /// Library, settings, setup, the panel and the menu bar icon stay out of screen sharing while the option is on.
+    func applyWindowPrivacy() {
+        let sharing: NSWindow.SharingType = state.preferences.hideFromScreenSharing ? .none : .readOnly
+        for window in [library, settings, setup].compactMap({ $0 }) { window.sharingType = sharing }
+        statusBar?.setSharing(sharing)
+    }
     func showSetup() {
         statusBar?.closePanel()
         if let setup { setup.close(); visibility[ObjectIdentifier(setup)] = nil }
@@ -73,10 +84,18 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         present(window)
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let meeting = (response.notification.request.content.userInfo["meeting"] as? String).flatMap(UUID.init(uuidString:))
-        let update = response.notification.request.content.userInfo["update"] != nil
+        let info = response.notification.request.content.userInfo
+        let meeting = (info["meeting"] as? String).flatMap(UUID.init(uuidString:))
+        let update = info["update"] != nil
+        let call = info["call"] != nil
+        let ending = info["ending"] != nil
+        let action = response.actionIdentifier
         Task { @MainActor in
-            if let meeting { self.showLibrary(selecting: meeting) } else if update { self.showSettings(.credits) }
+            if action == Notifier.recordAction { self.state.startRecording() }
+            else if action == Notifier.keepAction { self.state.keepRecording() }
+            else if let meeting { self.showLibrary(selecting: meeting) }
+            else if update { self.showSettings(.credits) }
+            else if call || ending { self.statusBar?.showPanel() }
         }
         completionHandler()
     }
@@ -125,6 +144,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             window.toolbar = toolbar
             window.toolbarStyle = .unified
         }
+        window.sharingType = state.preferences.hideFromScreenSharing ? .none : .readOnly
         let surface = Visibility()
         surface.follow(window)
         visibility[ObjectIdentifier(window)] = surface

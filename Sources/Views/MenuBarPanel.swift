@@ -37,6 +37,7 @@ struct MenuBarPanel: View {
         .panelGlass()
         .animation(reduceMotion ? nil : Theme.selection, value: recording)
         .animation(reduceMotion ? nil : Theme.feedback, value: state.error)
+        .animation(reduceMotion ? nil : Theme.selection, value: state.endingCall?.at)
     }
     var header: some View {
         HStack(spacing: 8) {
@@ -100,14 +101,38 @@ private struct ReadyCard: View {
                 MonoLabel(Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
             }
             SourcePicker(state: state)
-            if !state.engine.ready(state.preferences.model) && !state.engine.busy {
-                let cloud = state.preferences.model.isCloud
-                Button { state.showSettings(cloud ? .cloud : .transcription) } label: {
+            if state.preferences.source.usesSystemAudio {
+                ParticipantPicker(state: state, participants: $state.nextParticipants, guests: $state.nextGuests, compact: true)
+            }
+            if !state.engine.ready(state.preferences.transcriptionModel) && !state.engine.busy {
+                let cloud = state.preferences.transcriptionModel.isCloud
+                Button { state.showSettings(cloud ? .mode : .transcription) } label: {
                     Label(cloud ? "Connect Superwhisper to get transcripts" : "Install the speech model to get transcripts", systemImage: cloud ? "cloud" : "arrow.down.circle").font(.system(size: 11.5))
                 }
                 .buttonStyle(TextLinkStyle())
             }
+            ModeLine(state: state)
         }
+    }
+}
+
+/// Which mode new meetings use, at a glance; opens Settings → Mode.
+private struct ModeLine: View {
+    @ObservedObject var state: AppState
+    @State private var hovering = false
+    var body: some View {
+        let cloud = state.preferences.mode == .superwhisper
+        Button { state.showSettings(.mode) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: cloud ? "cloud" : "laptopcomputer").font(.system(size: 10, weight: .medium))
+                MonoLabel(cloud ? "Superwhisper · Scribe v2 · \(state.preferences.superwhisperModelName)" : "On this Mac · \(state.preferences.model.fullName)", color: hovering ? Theme.orangeText : nil)
+            }
+            .foregroundStyle(hovering ? Theme.orangeText : Theme.secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovering = $0 }
+        .help(cloud ? "Audio is transcribed by ElevenLabs Scribe and notes are written by your Superwhisper plan. Click to change." : "Audio stays on this Mac. Click to change.")
     }
 }
 
@@ -125,7 +150,17 @@ private struct LiveCard: View {
                 Participants(meter: meter, source: meeting.source)
             }
             MonoLabel("Started \(meeting.createdAt.formatted(.dateTime.hour().minute())) · \(meeting.createdAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))")
+            if let ending = state.endingCall {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    InlineHint(symbol: "phone.down", text: "\(ending.name) Stopping in \(max(0, Int(ending.at.timeIntervalSince(context.date).rounded(.up)))) s.", action: ("Keep Recording", { state.keepRecording() }))
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             TalkShare(meter: meter, source: meeting.source)
+            if meeting.source.usesSystemAudio {
+                ParticipantPicker(state: state, participants: Binding(get: { meeting.participants ?? [] }, set: { value in state.update(meeting.id) { $0.participants = value.isEmpty ? nil : value } }),
+                                  guests: Binding(get: { meeting.guests ?? 0 }, set: { value in state.update(meeting.id) { $0.guests = value > 0 ? value : nil } }), compact: true)
+            }
             HealthHints(meter: meter, source: meeting.source) { state.showSettings(.recording) }
             if state.liveID == meeting.id { LiveLines(lines: state.engine.partial) }
             NoteEditor(text: Binding(get: { meeting.notes }, set: { value in state.update(meeting.id) { $0.notes = value } }), placeholder: "Jot a note…")

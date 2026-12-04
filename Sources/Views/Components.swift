@@ -598,11 +598,13 @@ struct SpeakerAvatar: View {
     let source: String
     var size: CGFloat = 24
     var level: Float = 0
+    /// A person's initials instead of the side's letter.
+    var initials: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let color = Theme.speakerColor(source)
-        Text(source == "microphone" ? "Y" : source == "system" ? "C" : "S")
-            .font(.system(size: size * 0.46, weight: .bold, design: .rounded)).foregroundStyle(.white)
+        Text(initials ?? (source == "microphone" ? "Y" : source == "system" ? "C" : "S"))
+            .font(.system(size: size * ((initials?.count ?? 1) > 1 ? 0.38 : 0.46), weight: .bold, design: .rounded)).foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(color, in: Circle())
             .background(Circle().fill(color.opacity(0.25)).scaleEffect(1 + CGFloat(min(level, 1)) * 0.55))

@@ -13,8 +13,10 @@ extension AppState {
         error = nil
         var meeting = Meeting(title: Meeting.automaticTitle())
         meeting.titleEdited = false
-        meeting.model = preferences.model
+        meeting.model = preferences.transcriptionModel
         meeting.source = preferences.source
+        if !nextParticipants.isEmpty { meeting.participants = nextParticipants }
+        if nextGuests > 0 { meeting.guests = nextGuests }
         meeting.status = .processing
         meeting.captureError = "Recording setup did not finish."
         pendingID = meeting.id
@@ -38,6 +40,8 @@ extension AppState {
                 }
             }
             if let recordingTimer { RunLoop.main.add(recordingTimer, forMode: .common) }
+            beginCallTracking(startedAt: Date())
+            gatherParticipants(for: meeting.id, startedAt: Date())
             yieldMaintenance(for: meeting.id)
             beginLiveTranscription(meeting.id)
         } catch is CancellationError {
@@ -53,17 +57,18 @@ extension AppState {
         guard activeID != nil, !stopping else { return }
         recorder.togglePause()
     }
-    /// Finalizes the audio, queues local transcription and shows the meeting.
-    func stopRecording() {
+    /// Finalizes the audio, queues transcription and shows the meeting, unless it stopped on its own when a call ended.
+    func stopRecording(showAfter: Bool = true) {
         guard activeID != nil, !stopping else { return }
-        Task { await stop() }
+        Task { await stop(showAfter: showAfter) }
     }
-    func stop(processAfter: Bool = true) async {
+    func stop(processAfter: Bool = true, showAfter: Bool = true) async {
         guard let id = activeID, !stopping else { return }
         stopping = true
         defer { stopping = false }
         recordingTimer?.invalidate()
         recordingTimer = nil
+        endCallTracking()
         clock.seconds = recorder.duration
         await recorder.stop()
         update(id) {
@@ -73,6 +78,9 @@ extension AppState {
             if let failure = $0.captureError { $0.error = "Recording is incomplete: \(failure). Retained audio is protected from automatic deletion." }
         }
         activeID = nil
+        nextParticipants = []
+        nextGuests = 0
+        finishHuddle(for: id)
         let live = liveID == id
         guard processAfter && !preparingToQuit else {
             if live { engine.cancel() }
@@ -91,7 +99,7 @@ extension AppState {
         } else {
             transcribe(id)
         }
-        showMeeting(id)
+        if showAfter { showMeeting(id) }
     }
     func captureFailed(_ message: String, for recordingID: UUID? = nil) {
         guard let id = recordingID ?? activeID else { error = message; return }

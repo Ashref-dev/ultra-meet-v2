@@ -6,33 +6,30 @@ struct AnalysisSettings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var choosingModel = false
     @State private var editing: AnalysisTemplate?
-    var cloud: Bool { state.preferences.analysisProvider == .superwhisper }
+    var cloud: Bool { state.preferences.mode == .superwhisper }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSection(title: "Provider") {
-                SettingsRow(title: "Write notes with") {
-                    Segmented(options: [(AnalysisProvider.openRouter, "OpenRouter"), (AnalysisProvider.superwhisper, "Superwhisper")], selection: $state.preferences.analysisProvider)
-                }
-            }
             if !cloud {
                 SettingsSection(title: "OpenRouter key", footer: "Stored in your macOS Keychain. Only text is sent (the transcript and your notes), and only when you click Analyze with AI or turn on analysis after transcription.") {
                     OpenRouterKeyField(state: state)
                 }
             }
-            SettingsSection(title: "Automatic notes") {
-                SettingsToggle(title: "Analyze after transcription", detail: "Writes AI notes as soon as a meeting is transcribed, with the selected template. Sends the transcript text to \(state.preferences.analysisProviderName) each time.", isOn: $state.preferences.analyzeAfterTranscription)
-            }
-            SettingsSection(title: "Model", footer: cloud
-                            ? "Language models of your Superwhisper plan. Your template and the transcript are sent as text, never audio."
+            SettingsSection(title: cloud ? "Superwhisper model" : "Model", footer: cloud
+                            ? "Language models of your Superwhisper plan, listed live. Your template and the transcript go as text, never audio. Local mode uses OpenRouter instead."
                             : "Prices and data policies are the provider’s. Larger models write better notes; fast ones answer in seconds.") {
                 SettingsRow(title: state.preferences.analysisModelName, detail: state.preferences.analysisModel) {
                     Button("Change…") { choosingModel = true }.buttonStyle(ControlStyle(compact: true)).disabled(cloud && !state.preferences.cloudConnected)
                 }
                 if cloud && !state.preferences.cloudConnected {
                     RowDivider()
-                    InlineHint(symbol: "cloud", text: "Connect your Superwhisper account to use its models.", action: ("Open Cloud", { state.settingsPane = .cloud }))
+                    InlineHint(symbol: "cloud", text: "Connect your Superwhisper account to use its models.", action: ("Open Mode", { state.settingsPane = .mode }))
                         .padding(12)
                 }
+            }
+            SettingsSection(title: "Automatic notes") {
+                SettingsToggle(title: "Analyze after transcription", detail: "Writes AI notes as soon as a meeting is transcribed, with the selected template. Sends the transcript text to \(state.preferences.analysisProviderName) each time.", isOn: $state.preferences.analyzeAfterTranscription)
+                RowDivider()
+                SettingsToggle(title: "Suggest spelling fixes", detail: "Notes point out names from People and Names and terms that the transcript misspelled, for you to fix. Uses the same request, no extra calls.", isOn: $state.preferences.suggestFixes)
             }
             SettingsSection(title: "Templates", footer: "A template is the system prompt for a kind of meeting. Every analysis also gets a title, summary, decisions and action items for you and your colleagues.") {
                 ForEach(Array(state.preferences.templates.enumerated()), id: \.element.id) { index, template in
@@ -51,7 +48,7 @@ struct AnalysisSettings: View {
         .sheet(isPresented: $choosingModel) {
             if cloud {
                 ModelCatalog(selection: $state.preferences.superwhisperModel, load: {
-                    guard let credentials = state.readCloud() else { throw AppError.message("Connect Superwhisper in Settings → Cloud first.") }
+                    guard let credentials = state.readCloud() else { throw AppError.message("Connect Superwhisper in Settings → Mode first.") }
                     return try await Superwhisper.catalog(credentials).map { OpenRouterModel(id: $0.id, name: $0.name, contextLength: nil, pricing: nil) }
                 }, footnote: "Models available to your Superwhisper account.", chose: { state.preferences.superwhisperModelName = $0.name })
             } else {

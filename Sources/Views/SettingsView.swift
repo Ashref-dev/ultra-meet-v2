@@ -26,8 +26,11 @@ struct SettingsView: View {
                         case .general: GeneralSettings(state: state)
                         case .recording: RecordingSettings(state: state)
                         case .transcription: TranscriptionSettings(state: state)
+                        case .mode: ModeSettings(state: state)
                         case .analysis: AnalysisSettings(state: state)
-                        case .cloud: CloudSettings(state: state)
+                        case .people: PeopleSettings(state: state)
+                        case .ask: AskSettings(state: state)
+                        case .integrations: IntegrationsSettings(state: state)
                         case .storage: StorageSettings(state: state)
                         case .credits: CreditsSettings(state: state)
                         }
@@ -137,8 +140,8 @@ struct GeneralSettings: View {
     @ObservedObject var state: AppState
     static let shortcuts: [(String, [String])] = [
         ("Start or stop from any app", GlobalHotKey.keys), ("Start recording", ["⌘", "N"]), ("Pause or resume", ["⌘", "⇧", "P"]), ("Stop and transcribe", ["⌘", "⇧", "S"]),
-        ("Meeting library", ["⌘", "L"]), ("Search meetings", ["⌘", "F"]), ("Previous or next meeting", ["↑", "↓"]), ("Move meeting to Trash", ["⌫"]), ("Play or pause a meeting", ["Space"]), ("Transcript, AI notes, My notes", ["⌘", "1–3"]),
-        ("Copy the open tab", ["⌘", "⇧", "C"]), ("Export as Markdown", ["⌘", "⇧", "E"]), ("Toggle sidebar", ["⌃", "⌘", "S"]), ("Import audio", ["⌘", "O"]), ("Settings", ["⌘", ","])
+        ("Meeting library", ["⌘", "L"]), ("Search meetings", ["⌘", "F"]), ("Previous or next meeting", ["↑", "↓"]), ("Move meeting to Trash", ["⌫"]), ("Play or pause a meeting", ["Space"]), ("Transcript, AI notes, My notes", ["⌘", "1–3"]), ("Ask your meetings", ["⌘", "K"]),
+        ("Copy the open tab", ["⌘", "⇧", "C"]), ("Export", ["⌘", "⇧", "E"]), ("Toggle sidebar", ["⌃", "⌘", "S"]), ("Import audio", ["⌘", "O"]), ("Settings", ["⌘", ","])
     ]
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -159,6 +162,9 @@ struct GeneralSettings: View {
                         Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(ControlStyle(compact: true))
                     }
                 }
+            }
+            SettingsSection(title: "Privacy", footer: "Turn this off to take screenshots of Ultra Transcribe or show it in a screen share.") {
+                SettingsToggle(title: "Hide from screen sharing", detail: "Keeps the recorder, library and settings out of screen shares, recordings and screenshots.", isOn: $state.preferences.hideFromScreenSharing)
             }
             SettingsSection(title: "Keyboard", footer: "Left-click the menu bar icon for the recorder, right-click for quick actions.") {
                 SettingsToggle(title: "Start or stop from any app", detail: "Control-Option-Command-R works even when Ultra Transcribe is in the background.", isOn: $state.preferences.globalShortcut)
@@ -210,6 +216,14 @@ struct RecordingSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSection(title: "Record by default", footer: "Separate tracks let transcripts and AI notes tell who said what. Headphones keep colleagues out of your microphone.") {
                 SourcePicker(state: state).padding(12)
+            }
+            SettingsSection(title: "Calls", footer: "Ultra Transcribe watches which apps use the microphone, without polling, so it costs nothing while idle. It never records on its own.") {
+                SettingsToggle(title: "Offer to record calls", detail: "A notification when Slack, Zoom, Teams, FaceTime or a browser call starts using the microphone.", isOn: Binding(get: { state.preferences.detectCalls }, set: { on in
+                    state.preferences.detectCalls = on
+                    if on { Task { await Notifier.requestPermission() } }
+                }))
+                RowDivider()
+                SettingsToggle(title: "Stop when the call ends", detail: "Stops a few seconds after the call app hangs up, or after 15 minutes of silence. A notification lets you keep recording.", isOn: $state.preferences.stopWhenCallEnds)
             }
             SettingsSection(title: "Microphone", footer: "Automatic avoids Bluetooth headsets, whose microphone switches them to muffled call quality, and uses another microphone when one is connected.") {
                 SettingsRow(title: "Records You", detail: microphoneNote) {
@@ -274,27 +288,97 @@ struct RecordingSettings: View {
 
 struct TranscriptionSettings: View {
     @ObservedObject var state: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let memory = ProcessInfo.processInfo.physicalMemory
+    var cloud: Bool { state.preferences.mode == .superwhisper }
+    var localFooter: String { "Local models run on this Mac (\(Int((Double(memory) / 1_073_741_824).rounded())) GB memory), and memory is used only while transcribing. Times and memory are measured on a one-minute meeting, loading included." }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSection(title: "Speech model", footer: state.preferences.model.isCloud
-                            ? "ElevenLabs Scribe runs in the cloud: after you stop, each meeting’s audio is compressed and uploaded through your Superwhisper account. Local models keep everything on this Mac."
-                            : "Local models run on this Mac (\(Int((Double(memory) / 1_073_741_824).rounded())) GB memory), and memory is used only while transcribing. Times and memory are measured on a one-minute meeting, loading included.") {
-                SpeechModelList(state: state)
-            }
-            SettingsSection(title: "While recording") {
-                SettingsToggle(title: "Transcribe while recording", detail: state.preferences.model.isCloud
-                               ? "Local models only. ElevenLabs Scribe transcribes the whole meeting after you stop."
-                               : "The transcript is ready seconds after you stop, and you can follow it live. Keeps the speech model in memory during meetings.", isOn: $state.preferences.liveTranscription)
+            if cloud {
+                SettingsSection(title: "Speech model", footer: "Superwhisper mode. Each meeting’s audio is compressed and uploaded after you stop. Switch modes in Settings → Mode.") {
+                    SettingsRow(title: ASRModel.scribe.name, detail: "ElevenLabs via Superwhisper · mixed languages · about 3 s per minute") {
+                        if state.preferences.cloudConnected { MonoLabel("Connected", color: Theme.youText) }
+                        else { Button("Connect") { state.settingsPane = .mode }.buttonStyle(ControlStyle(kind: .primary, compact: true)) }
+                    }
+                }
+                SettingsSection(title: "If Superwhisper can’t transcribe", footer: localFooter) {
+                    SettingsToggle(title: "Use a local model instead", detail: fallbackDetail, isOn: $state.preferences.fallbackToLocal)
+                    RowDivider()
+                    MonoLabel("Local model").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
+                    SpeechModelList(state: state, showsSections: false)
+                }
+            } else {
+                SettingsSection(title: "Speech model", footer: localFooter) {
+                    SpeechModelList(state: state)
+                }
+                SettingsSection(title: "While recording") {
+                    SettingsToggle(title: "Transcribe while recording", detail: "The transcript is ready seconds after you stop, and you can follow it live. Keeps the speech model in memory during meetings.", isOn: $state.preferences.liveTranscription)
+                }
             }
             SettingsSection(title: "Languages spoken", footer: LanguageChips.summary(state.preferences)) {
                 LanguageChips(state: state).padding(12)
             }
-            SettingsSection(title: "Names and terms", footer: "Comma-separated names, products and jargon. Words only: sentences here can confuse recognition. Qwen3-ASR and Whisper use them. Correcting a line in a transcript offers to add new names here.") {
+            SettingsSection(title: "Names and terms", footer: cloud
+                            ? "Comma-separated names, products and jargon. Scribe can’t take a word list through Superwhisper, so these fix spellings after transcription and guide AI notes."
+                            : "Comma-separated names, products and jargon. Words only: sentences here can confuse recognition. Local models use them, and every transcript is checked for close misspellings.") {
                 TextField("", text: $state.preferences.vocabulary, prompt: Text("Achraf, Kubernetes, Q3 roadmap"), axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(1...4).focusEffectDisabled().padding(12)
             }
+            SettingsSection(title: "Always write", footer: "Applied to every new transcript, whichever model made it. Correcting a word in a transcript offers to add it here.") {
+                SpellingFixList(state: state)
+            }
         }
+        .animation(reduceMotion ? nil : Theme.selection, value: cloud)
+    }
+    var fallbackDetail: String {
+        let model = state.preferences.model
+        guard state.engine.ready(model) else { return "Download a local model below first. Until then, a failed upload leaves the recording saved for Transcribe Again." }
+        return "Transcribes with \(model.fullName) on this Mac when the upload fails or Superwhisper isn’t connected."
+    }
+}
+
+/// The user's spelling rules: heard on the left, written on the right.
+struct SpellingFixList: View {
+    @ObservedObject var state: AppState
+    @State private var heard = ""
+    @State private var write = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(state.preferences.replacements) { fix in
+                HStack(spacing: 10) {
+                    Text(fix.heard).font(.system(size: 13)).foregroundStyle(Theme.secondary).strikethrough(color: Theme.secondary.opacity(0.5))
+                    Image(systemName: "arrow.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.secondary)
+                    Text(fix.write).font(.system(size: 13, weight: .medium))
+                    Spacer()
+                    Button { withAnimation(reduceMotion ? nil : Theme.feedback) { state.preferences.replacements.removeAll { $0.id == fix.id } } } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                        .buttonStyle(ControlStyle(kind: .quiet, compact: true, square: true)).help("Remove").accessibilityLabel("Remove \(fix.heard) to \(fix.write)")
+                }
+                .padding(.horizontal, 12).frame(minHeight: 36)
+                .transition(.opacity)
+                RowDivider()
+            }
+            HStack(spacing: 8) {
+                TextField("", text: $heard, prompt: Text("Heard, e.g. Ashraf")).textFieldStyle(.plain).font(.system(size: 13)).focusEffectDisabled()
+                Image(systemName: "arrow.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.secondary)
+                TextField("", text: $write, prompt: Text("Write, e.g. Achraf")).textFieldStyle(.plain).font(.system(size: 13)).focusEffectDisabled().onSubmit(add)
+                Button("Add", action: add).buttonStyle(ControlStyle(compact: true)).disabled(!canAdd)
+            }
+            .padding(.leading, 12).padding(.trailing, 8).frame(minHeight: 40)
+        }
+    }
+    var canAdd: Bool {
+        let a = heard.trimmingCharacters(in: .whitespaces), b = write.trimmingCharacters(in: .whitespaces)
+        return !a.isEmpty && !b.isEmpty && a.lowercased() != b.lowercased()
+    }
+    func add() {
+        guard canAdd else { return }
+        let fix = SpellingFix(heard: heard.trimmingCharacters(in: .whitespaces), write: write.trimmingCharacters(in: .whitespaces))
+        withAnimation(reduceMotion ? nil : Theme.feedback) {
+            state.preferences.replacements.removeAll { $0.heard.lowercased() == fix.heard.lowercased() }
+            state.preferences.replacements.append(fix)
+        }
+        heard = ""; write = ""
     }
 }
 
@@ -302,16 +386,17 @@ struct TranscriptionSettings: View {
 /// and offers the download as its main button instead of per-row actions.
 struct SpeechModelList: View {
     @ObservedObject var state: AppState
-    var models = ASRModel.allCases
+    var models = ASRModel.allCases.filter { !$0.isCloud }
     var offersActions = true
+    var showsSections = true
     @State private var deleting: ASRModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var recommended: ASRModel { ASRModel.recommended(forMemory: ProcessInfo.processInfo.physicalMemory) }
     var body: some View {
         ForEach(Array(models.enumerated()), id: \.element) { index, model in
             if index > 0 { RowDivider() }
-            if (model == .whisperTurbo || model == .scribe) && offersActions {
-                MonoLabel(model.isCloud ? "Cloud" : "More models").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
+            if model == .whisperTurbo && offersActions && showsSections {
+                MonoLabel("More models").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
             }
             row(model)
             if state.engine.downloading == model {
@@ -349,8 +434,7 @@ struct SpeechModelList: View {
                             if model == recommended { MonoLabel("Recommended", color: Theme.orangeText) }
                         }
                         Text("\(model.maker) · \(Self.languageLine(model))").font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
-                        Text(model.isCloud ? "Uploads audio · tells voices apart · 1 min in about \(model.minuteSeconds) s"
-                                           : "\(model.size) download · \(String(format: "%.1f", model.memoryGB)) GB memory · 1 min in \(model.minuteSeconds) s")
+                        Text("\(model.size) download · \(String(format: "%.1f", model.memoryGB)) GB memory · 1 min in \(model.minuteSeconds) s")
                             .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
                     }
                     Spacer(minLength: 8)
@@ -359,11 +443,8 @@ struct SpeechModelList: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
-            .accessibilityHint(installed ? (model.isCloud ? "Connected" : "Installed") : (model.isCloud ? "Not connected" : "Not downloaded"))
-            if model.isCloud && offersActions {
-                if installed { MonoLabel("Connected") }
-                else { Button("Connect") { state.showSettings(.cloud) }.buttonStyle(ControlStyle(kind: selected ? .primary : .secondary, compact: true)) }
-            } else if offersActions && installed {
+            .accessibilityHint(installed ? "Installed" : "Not downloaded")
+            if offersActions && installed {
                 MonoLabel("Installed")
                 Button { deleting = model } label: { Image(systemName: "trash").font(.system(size: 11, weight: .semibold)) }
                     .buttonStyle(ControlStyle(kind: .quiet, compact: true, square: true))
@@ -373,7 +454,7 @@ struct SpeechModelList: View {
                     .buttonStyle(ControlStyle(kind: selected ? .primary : .secondary, compact: true))
                     .disabled(state.operationTask != nil)
             } else {
-                MonoLabel(installed ? (model.isCloud ? "Connected" : "Installed") : model.size)
+                MonoLabel(installed ? "Installed" : model.size)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -394,7 +475,7 @@ struct SpeechModelList: View {
 struct LanguageChips: View {
     @ObservedObject var state: AppState
     static let common = ["English", "Arabic", "French", "Spanish", "German", "Italian", "Portuguese", "Turkish", "Hindi", "Chinese", "Japanese", "Korean"]
-    var model: ASRModel { state.preferences.model }
+    var model: ASRModel { state.preferences.transcriptionModel }
     var shown: [String] {
         let supported = model.languages
         return Self.common.filter(supported.contains) + state.preferences.languages.filter { supported.contains($0) && !Self.common.contains($0) }
@@ -420,7 +501,7 @@ struct LanguageChips: View {
         }
     }
     func isOn(_ language: String) -> Bool {
-        model.languageMode == .one ? state.preferences.spokenLanguages.first == language : state.preferences.languages.contains(language)
+        model.languageMode == .one ? state.preferences.spokenLanguages(for: model).first == language : state.preferences.languages.contains(language)
     }
     /// Choices are kept across models: picking a language for a one-language model moves it to the front.
     func set(_ language: String, on: Bool) {
@@ -435,8 +516,8 @@ struct LanguageChips: View {
         }
     }
     static func summary(_ preferences: Preferences) -> String {
-        let model = preferences.model
-        let spoken = preferences.spokenLanguages
+        let model = preferences.transcriptionModel
+        let spoken = preferences.spokenLanguages(for: model)
         let unsupported = preferences.languages.filter { !model.languages.contains($0) }
         let missing = unsupported.formatted(.list(type: .and))
         let note = unsupported.isEmpty ? "" : " \(model.name) doesn’t support \(missing)."
@@ -509,6 +590,7 @@ struct CreditsSettings: View {
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development"
     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     @State private var hovering = false
+    @State private var diagnosticsCopied = false
     var updater: Updater { state.updater }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -534,6 +616,16 @@ struct CreditsSettings: View {
                 SettingsToggle(title: "Check automatically", detail: "Once a day; tells you when a new version is out.", isOn: $state.preferences.checkForUpdates)
             }
             .animation(reduceMotion ? nil : Theme.feedback, value: updater.state)
+            SettingsSection(title: "Support", footer: "Copies the app version, macOS, your mode and models, and the last lines of the speech engine log. No keys, names, titles or transcripts.") {
+                SettingsRow(title: "Diagnostics", detail: diagnosticsCopied ? "Copied. Paste it into a bug report." : "For a bug report or a support email.") {
+                    Button(diagnosticsCopied ? "Copied" : "Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(state.diagnostics(), forType: .string)
+                        diagnosticsCopied = true
+                    }
+                    .buttonStyle(ControlStyle(compact: true))
+                }
+            }
             SettingsSection(title: "Links") {
                 SettingsRow(title: "Website", detail: "ultra.achraf.tn") {
                     Link(destination: Self.website) { LinkLabel("Open") }.buttonStyle(ControlStyle(compact: true))
@@ -547,9 +639,9 @@ struct CreditsSettings: View {
                     Link(destination: Updater.releasesPage) { LinkLabel("Open") }.buttonStyle(ControlStyle(compact: true))
                 }
             }
-            SettingsSection(title: "Built with", footer: "Speech recognition runs locally on MLX through mlx-audio, or with ElevenLabs Scribe through Superwhisper if you choose it. AI analysis uses OpenRouter or Superwhisper, only when you ask.") {
+            SettingsSection(title: "Built with", footer: "Speech recognition runs locally on MLX through mlx-audio, or with ElevenLabs Scribe in Superwhisper mode. Voices are told apart on this Mac with WeSpeaker (CC BY 4.0) and code adapted from Cicada (Apache-2.0). AI notes use OpenRouter or Superwhisper, only when you ask.") {
                 HStack(spacing: 6) {
-                    ForEach(["Qwen3-ASR", "MLX", "mlx-audio", "OpenRouter", "SwiftUI"], id: \.self) { name in
+                    ForEach(["Qwen3-ASR", "MLX", "WeSpeaker", "Cicada", "SwiftUI"], id: \.self) { name in
                         Text(name).font(.system(size: 11.5, weight: .medium)).padding(.horizontal, 8).frame(height: 20)
                             .background(Theme.background, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                     }

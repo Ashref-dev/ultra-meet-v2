@@ -15,6 +15,9 @@ struct MeetingDetail: View {
     /// Versus mode runs, read from the meeting folder when it changes or a run is saved.
     @State private var versusRuns: [VersusRun] = []
     @State private var versusHidden: Set<String>?
+    /// A new person being created to name a colleague's lines.
+    @State private var naming: Naming?
+    struct Naming: Identifiable { let id = UUID(); let lines: Set<UUID>; let person: Person }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.offscreen) private var offscreen
     var isActive: Bool { meeting.id == state.activeID }
@@ -49,8 +52,9 @@ struct MeetingDetail: View {
         }
         .background(Theme.paper)
         .onChange(of: AudioFolder(id: meeting.id, deleted: meeting.audioDeleted, status: meeting.status, offscreen: offscreen), initial: true) { _, folder in
-            if !folder.offscreen { listedAudio = listAudio() }
+            if !folder.offscreen { listedAudio = listAudio(); consumeSeek() }
         }
+        .onChange(of: state.pendingSeek?.seconds) { _, _ in consumeSeek() }
         .onChange(of: meeting.id) { _, _ in playback.stop(); copied = false; followsNewest = true; tab = "Transcript"; versusHidden = nil }
         .task(id: VersusSource(id: meeting.id, revision: state.versusRevision)) {
             let library = state.library, id = meeting.id
@@ -75,6 +79,9 @@ struct MeetingDetail: View {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(1.6))
             copied = false
+        }
+        .sheet(item: $naming) { naming in
+            PersonEditor(state: state, person: naming.person) { saved in state.label(naming.lines, in: meeting.id, as: saved.id) }
         }
         .confirmationDialog("Delete this meeting’s audio?", isPresented: $deleteAudioConfirmation) {
             Button("Delete Audio", role: .destructive) { playback.stop(); state.deleteAudio(meeting.id) }
@@ -101,12 +108,18 @@ struct MeetingDetail: View {
                         .keyboardShortcut("c", modifiers: [.command, .shift])
                         .disabled(nothingToCopy)
                         .help(nothingToCopy ? "Nothing to copy yet" : "Copy the \(copyNoun) (⌘⇧C)")
-                        Button { state.export(meeting) } label: {
+                        Menu {
+                            Button("Markdown…") { state.export(meeting) }
+                            Button("Markdown for Obsidian…") { state.export(meeting, frontmatter: true) }
+                            Button("Word Document…") { state.export(meeting, format: .word) }
+                            Button("Subtitles (SRT)…") { state.export(meeting, format: .subtitles) }.disabled(meeting.keptSegments.isEmpty)
+                            Button("Plain Text…") { state.export(meeting, format: .text) }
+                        } label: {
                             HStack(spacing: 6) { Label("Export", systemImage: "square.and.arrow.up"); ShortcutHint("⌘⇧E") }
-                        }
-                        .buttonStyle(ControlStyle(compact: true))
-                        .keyboardShortcut("e", modifiers: [.command, .shift])
-                        .help("Export everything as Markdown (⌘⇧E)")
+                        } primaryAction: { state.export(meeting) }
+                        .menuStyle(.button).buttonStyle(ControlStyle(compact: true)).fixedSize()
+                        .help("Export as Markdown (⌘⇧E), or choose Word, subtitles or plain text")
+                        .background { Button("Export") { state.export(meeting) }.keyboardShortcut("e", modifiers: [.command, .shift]).opacity(0).allowsHitTesting(false).accessibilityHidden(true) }
                         actions
                     }
                 }
@@ -123,11 +136,8 @@ struct MeetingDetail: View {
                 }
                 .help(meeting.segments.isEmpty || isActive ? "" : "Transcribed with \(meeting.model.fullName)")
                 Spacer()
-                if !speakers.isEmpty {
-                    HStack(spacing: 8) {
-                        HStack(spacing: -6) { ForEach(speakers, id: \.self) { SpeakerAvatar(source: $0, size: 20).overlay(Circle().stroke(Theme.paper, lineWidth: 2)) } }
-                        MonoLabel(speakers.map { $0 == "system" ? "Colleagues" : $0 == "microphone" ? "You" : "Speaker" }.joined(separator: " · "))
-                    }
+                if !meeting.keptSegments.isEmpty && !isActive {
+                    MeetingPeopleStrip(state: state, meeting: meeting)
                 }
             }
         }
@@ -137,15 +147,15 @@ struct MeetingDetail: View {
         ([meeting.createdAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().hour().minute()), Meeting.timestamp(duration)]
             + (meeting.segments.isEmpty || isActive ? [] : [meeting.model.fullName])).joined(separator: " · ")
     }
-    var speakers: [String] {
-        let sources = Set(meeting.keptSegments.map(\.source))
-        return ["microphone", "system", "imported"].filter(sources.contains)
-    }
     var actions: some View {
         MoreMenu(label: "More actions") {
             Button("Analyze with AI") { tab = "AI notes"; state.analyze(meeting.id) }.disabled(meeting.keptSegments.isEmpty || state.analyzingID != nil)
             Button("Transcribe Again") { state.transcribe(meeting.id) }.disabled(!canSeek || isTranscribing || isLive)
+            Button("Identify Voices Again") { state.identifyVoicesAgain(meeting.id) }
+                .disabled(meeting.audioDeleted || state.isProtected(meeting.id) || !meeting.segments.contains { $0.source == "system" })
             Button("Compare Speech Models…") { tab = "Versus" }
+            Divider()
+            FolderMenu(state: state, meeting: meeting)
             Divider()
             Group {
                 Button("Play Meeting") { play(audioFiles) }
@@ -165,7 +175,7 @@ struct MeetingDetail: View {
         let canRetry = canSeek && !isTranscribing && meeting.segments.isEmpty
         let model = state.speechModel(for: meeting)
         let modelMissing = canRetry && !state.engine.ready(model)
-        let pane: SettingsPane? = modelMissing ? (model.isCloud ? .cloud : .transcription) : SettingsPane.mentioned(in: message)
+        let pane: SettingsPane? = modelMissing ? (model.isCloud ? .mode : .transcription) : SettingsPane.mentioned(in: message)
         return HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.orange)
             Text(message).font(.system(size: 12)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -187,7 +197,7 @@ struct MeetingDetail: View {
         case "My notes":
             NoteEditor(text: Binding(get: { meeting.notes }, set: { value in state.update(meeting.id) { $0.notes = value } }), placeholder: "Anything worth remembering…", fontSize: 14, inset: CGSize(width: 19, height: 24), fade: 24, framed: false)
         case "AI notes":
-            AnalysisView(state: state, meeting: meeting)
+            AnalysisView(state: state, meeting: meeting, seek: canSeek ? { play(audioFiles, at: $0) } : nil)
         case "Versus":
             VersusView(state: state, meeting: meeting, runs: versusRuns, blocker: versusBlocker, hidden: $versusHidden,
                        clock: playback.clock, playing: playback.playing, seek: canSeek ? { play(audioFiles, at: $0) } : nil)
@@ -240,12 +250,15 @@ struct MeetingDetail: View {
                         .font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
                         .help(audioNotice)
                     }
-                    if let suggestion = state.termSuggestion, suggestion.meetingID == meeting.id {
-                        InlineHint(symbol: "text.badge.plus", text: "Add \(suggestion.terms.map { "“\($0)”" }.formatted(.list(type: .and))) to Names and terms, so it’s recognized next time?",
-                                   action: ("Add", { state.addTerms(suggestion.terms) }), dismiss: { state.termSuggestion = nil })
-                            .frame(maxWidth: Theme.readingWidth + 84)
-                            .transition(.opacity)
+                    if let notice = meeting.notice, !isActive {
+                        HStack(spacing: 6) {
+                            Image(systemName: "laptopcomputer").font(.system(size: 10.5, weight: .medium))
+                            Text(notice)
+                        }
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                        .frame(maxWidth: Theme.readingWidth + 84, alignment: .leading)
                     }
+                    banners.frame(maxWidth: Theme.readingWidth + 84)
                     let showLanguage = meeting.languages.count > 1
                     ForEach(SpeakerBlock.group(meeting.keptSegments)) { block in
                         SpeakerBlockView(block: block, playingID: playingLineID, redoingID: state.redoingLineID, showLanguage: showLanguage, actions: lineActions)
@@ -254,6 +267,8 @@ struct MeetingDetail: View {
                 .padding(.horizontal, 24).padding(.vertical, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .animation(reduceMotion ? nil : Theme.feedback, value: state.termSuggestion)
+                .animation(reduceMotion ? nil : Theme.feedback, value: meeting.voiceHints)
+                .animation(reduceMotion ? nil : Theme.feedback, value: meeting.fixSuggestions)
                 .thinScrollbars()
             }
             .onChange(of: playingLineID) { previous, line in
@@ -348,20 +363,57 @@ struct MeetingDetail: View {
     var lineActions: LineActions {
         LineActions(
             canSeek: canSeek,
-            canRedo: canSeek && !isActive && !isTranscribing && state.redoingLineID == nil && !state.engine.busy && !state.speechModel(for: meeting).isCloud,
+            canRedo: canSeek && !isActive && !isTranscribing && state.redoingLineID == nil && !state.engine.busy && state.lineModel(for: meeting) != nil,
             languages: redoLanguages,
-            canDetect: state.speechModel(for: meeting).languageMode == .several,
+            canDetect: state.lineModel(for: meeting)?.languageMode == .several,
             seek: { play(audioFiles, at: $0.start) },
             redo: { state.retranscribe(meeting.id, line: $0, as: $1) },
             edit: { state.editLine(meeting.id, line: $0.id, text: $1) },
             trim: trimAction,
             keepFrom: meeting.keepFrom,
-            keepUntil: meeting.keepUntil)
+            keepUntil: meeting.keepUntil,
+            nameMenu: isTranscribing || isActive ? nil : { block in AnyView(nameMenu(block)) })
+    }
+    /// Naming a voice relabels every line of that voice in the meeting (or just the turn) and learns it.
+    func nameMenu(_ block: SpeakerBlock) -> some View {
+        let first = block.segments[0]
+        let voiceLines = first.voice.map { voice in Set(meeting.segments.filter { $0.source == "system" && $0.voice == voice }.map(\.id)) }
+        let lines = voiceLines ?? Set(block.segments.map(\.id))
+        let turn = Set(block.segments.map(\.id))
+        return SpeakerMenuContent(state: state, label: { state.label(lines, in: meeting.id, as: $0) }, labelTurn: { state.label(turn, in: meeting.id, as: $0) },
+                                  newPerson: { naming = Naming(lines: lines, person: Person(name: "")) }, current: first.person)
+    }
+    /// Suggestions from voice matching, AI notes and the user's own corrections, one quiet row each.
+    @ViewBuilder var banners: some View {
+        if let hint = meeting.voiceHints?.first, let person = state.person(hint.person) {
+            InlineHint(symbol: "waveform", text: "Colleague \(hint.voice) sounds like \(person.name).",
+                       action: ("Yes, It’s \(person.name.components(separatedBy: " ").first ?? person.name)", {
+                           state.label(Set(meeting.segments.filter { $0.source == "system" && $0.voice == hint.voice }.map(\.id)), in: meeting.id, as: person.id)
+                       }),
+                       dismiss: { state.update(meeting.id) { $0.voiceHints = $0.voiceHints?.filter { $0 != hint } } })
+                .transition(.opacity)
+        }
+        if let fixes = meeting.fixSuggestions, !fixes.isEmpty {
+            InlineHint(symbol: "character.cursor.ibeam", text: "AI notes noticed misspelled names: " + fixes.map { "\($0.heard) → \($0.write)" }.joined(separator: ", ") + ". Fix them in this transcript and always write them this way?",
+                       action: ("Fix", { state.applyFixes(fixes, to: meeting.id, remember: true) }),
+                       dismiss: { state.update(meeting.id) { $0.fixSuggestions = nil } })
+                .transition(.opacity)
+        }
+        if let suggestion = state.termSuggestion, suggestion.meetingID == meeting.id {
+            if let fix = suggestion.fix {
+                InlineHint(symbol: "character.cursor.ibeam", text: "Always write “\(fix.write)” instead of “\(fix.heard)”, here and in new transcripts?",
+                           action: ("Always", { state.applyFixes([fix], to: meeting.id, remember: true); state.addTerms(suggestion.terms) }), dismiss: { state.termSuggestion = nil })
+                    .transition(.opacity)
+            } else {
+                InlineHint(symbol: "text.badge.plus", text: "Add \(suggestion.terms.map { "“\($0)”" }.formatted(.list(type: .and))) to Names and terms, so it’s recognized next time?",
+                           action: ("Add", { state.addTerms(suggestion.terms) }), dismiss: { state.termSuggestion = nil })
+                    .transition(.opacity)
+            }
+        }
     }
     /// Languages a line can be transcribed again as: the chosen ones first, none for models that detect by themselves.
     var redoLanguages: [String] {
-        let model = state.speechModel(for: meeting)
-        guard model.languageMode != .automatic else { return [] }
+        guard let model = state.lineModel(for: meeting), model.languageMode != .automatic else { return [] }
         let chosen = state.preferences.languages.filter(model.languages.contains)
         return chosen.isEmpty ? model.languages.filter(["English", "Arabic", "French"].contains) : chosen
     }
@@ -407,6 +459,13 @@ struct MeetingDetail: View {
         do { try playback.play(urls, at: seconds, from: playRange.from, until: playRange.until) }
         catch { state.error = "This recording could not be played: \(error.localizedDescription)" }
     }
+    /// Plays from the time an Ask answer cited, once this meeting's audio is listed.
+    func consumeSeek() {
+        guard let seek = state.pendingSeek, seek.id == meeting.id, listedAudio != nil else { return }
+        state.pendingSeek = nil
+        tab = "Transcript"
+        if canSeek { play(audioFiles, at: seek.seconds) }
+    }
     /// The kept part of a trimmed meeting. An untrimmed end stays `nil`, so playback runs to the end of the audio.
     var playRange: (from: Double, until: Double?) {
         (meeting.keptRange.lowerBound, meeting.keepUntil == nil ? nil : meeting.keptRange.upperBound)
@@ -436,8 +495,10 @@ struct MeetingDetail: View {
         case "Versus": versusText
         default: meeting.shareableNotes
         }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        if tab == "AI notes" || tab == "My notes" { RichCopy.copy(markdown: text) } else {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
         copied = true
     }
     /// The comparison as shown: the same columns, with finished runs only.
@@ -506,6 +567,7 @@ private struct PlayerBar: View {
 struct AnalysisView: View {
     @ObservedObject var state: AppState
     let meeting: Meeting
+    var seek: ((Double) -> Void)?
     var analyzing: Bool { state.analyzingID == meeting.id }
     var failure: String? { state.analysisFailure?.id == meeting.id ? state.analysisFailure?.message : nil }
     var body: some View {
@@ -551,7 +613,7 @@ struct AnalysisView: View {
                     if meeting.notesStale == true {
                         Label("The transcript changed since this analysis. Re-analyze to update.", systemImage: "clock.arrow.circlepath").font(.system(size: 12)).foregroundStyle(Theme.secondary)
                     }
-                    MarkdownNotes(text: meeting.summary).equatable().frame(maxWidth: Theme.readingWidth, alignment: .leading)
+                    MarkdownNotes(text: meeting.summary, seek: seek).equatable().frame(maxWidth: Theme.readingWidth, alignment: .leading)
                 }
                 .padding(.horizontal, 24).padding(.vertical, 24).frame(maxWidth: .infinity, alignment: .leading)
                 .thinScrollbars()
@@ -592,5 +654,43 @@ struct TemplatePicker: View {
         }
         .menuStyle(.button).buttonStyle(ControlStyle(compact: true)).menuIndicator(.hidden).fixedSize()
         .help("Analysis template")
+    }
+}
+
+/// Move to a folder, or to a new one.
+struct FolderMenu: View {
+    @ObservedObject var state: AppState
+    let meeting: Meeting
+    @State private var naming = false
+    @State private var name = ""
+    var body: some View {
+        Menu("Move to Folder") {
+            Button { state.moveMeeting(meeting.id, to: nil) } label: { if meeting.folder == nil { Label("No Folder", systemImage: "checkmark") } else { Text("No Folder") } }
+            if !state.preferences.folders.isEmpty { Divider() }
+            ForEach(state.preferences.folders, id: \.self) { folder in
+                Button { state.moveMeeting(meeting.id, to: folder) } label: { if meeting.folder == folder { Label(folder, systemImage: "checkmark") } else { Text(folder) } }
+            }
+            Divider()
+            Button("New Folder…") { NewFolderPrompt.ask { name in if let folder = state.addFolder(name) { state.moveMeeting(meeting.id, to: folder) } } }
+        }
+    }
+}
+
+/// A small native prompt for a folder name.
+enum NewFolderPrompt {
+    @MainActor static func ask(title: String = "New Folder", initial: String = "", done: (String) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = "Meetings in a folder are listed together in the library."
+        let field = NSTextField(string: initial)
+        field.placeholderString = "Folder name, e.g. Lameh"
+        field.frame = NSRect(x: 0, y: 0, width: 240, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: initial.isEmpty ? "Create" : "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        done(field.stringValue)
     }
 }

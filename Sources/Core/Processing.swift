@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 
-/// Names or terms a correction introduced, offered for the custom vocabulary.
-struct TermSuggestion: Equatable { let meetingID: UUID; let terms: [String] }
+/// What a correction can teach: names or terms for the custom vocabulary, and the misheard word it replaced.
+struct TermSuggestion: Equatable { let meetingID: UUID; let terms: [String]; var fix: SpellingFix? }
 
 extension AppState {
     func install(_ model: ASRModel) async {
@@ -15,9 +15,19 @@ extension AppState {
         do { try engine.delete(model) }
         catch { self.error = error.localizedDescription }
     }
-    /// The model a meeting was transcribed with while it is still installed, so redoing it stays consistent.
+    /// Superwhisper mode transcribes with Scribe. Local mode never uploads: it keeps the local model a meeting was
+    /// transcribed with while it is installed, so redoing it stays consistent, and otherwise uses the chosen one.
     func speechModel(for meeting: Meeting) -> ASRModel {
-        engine.ready(meeting.model) ? meeting.model : preferences.model
+        if preferences.mode == .superwhisper { return .scribe }
+        return !meeting.model.isCloud && engine.ready(meeting.model) ? meeting.model : preferences.model
+    }
+    /// A downloaded local model for redoing one line, whatever transcribed the meeting.
+    func lineModel(for meeting: Meeting) -> ASRModel? {
+        [meeting.model, preferences.model].first { !$0.isCloud && engine.ready($0) }
+    }
+    /// The local model that steps in when Scribe can't transcribe, if the user allows it and it is downloaded.
+    var fallbackModel: ASRModel? {
+        preferences.mode == .superwhisper && preferences.fallbackToLocal && engine.ready(preferences.model) ? preferences.model : nil
     }
     /// Queues local transcription. Recording a new meeting never waits for this.
     func transcribe(_ id: UUID) {
@@ -72,7 +82,7 @@ extension AppState {
     /// Transcribes while the meeting records, so Stop only has the last sentence left. Skipped when the engine is
     /// busy with another meeting or the model isn't installed; the meeting is then transcribed after Stop as usual.
     func beginLiveTranscription(_ id: UUID) {
-        guard preferences.liveTranscription, !preferences.model.isCloud, operationTask == nil, !engine.busy, engine.ready(preferences.model) else { return }
+        guard preferences.liveTranscription, !preferences.transcriptionModel.isCloud, operationTask == nil, !engine.busy, engine.ready(preferences.transcriptionModel) else { return }
         runOperation { [weak self] in await self?.process(id, live: true) }
     }
     func process(_ id: UUID, live requested: Bool = false) async {
@@ -82,8 +92,13 @@ extension AppState {
         if requested && !live && queued.contains(id) { return }
         var configuration = preferences
         configuration.model = speechModel(for: meeting)
+        var notice: String?
+        if configuration.model.isCloud && !engine.ready(.scribe), let local = fallbackModel {
+            configuration.model = local
+            notice = "Transcribed on this Mac with \(local.fullName) because Superwhisper isn’t connected."
+        }
         guard engine.ready(configuration.model) else {
-            let next = configuration.model.isCloud ? "Connect Superwhisper in Settings → Cloud" : "Download the speech model in Settings → Transcription"
+            let next = configuration.model.isCloud ? "Connect Superwhisper in Settings → Mode" : "Download the speech model in Settings → Transcription"
             if !live { update(id) { $0.status = .interrupted; $0.error = "Your recording is saved. \(next), then choose Transcribe Again." } }
             return
         }
@@ -95,9 +110,21 @@ extension AppState {
                 if !live { $0.status = .processing; $0.error = nil }
                 $0.model = configuration.model
             }
-            let segments = try await engine.transcribe(folder: library.folder(id), preferences: configuration, live: live)
+            var segments: [TranscriptSegment]
+            do {
+                segments = try await engine.transcribe(folder: library.folder(id), preferences: configuration, live: live)
+            } catch where configuration.model.isCloud && !(error is CancellationError) && !Task.isCancelled && fallbackModel != nil {
+                guard let local = fallbackModel else { throw error }
+                notice = "Transcribed on this Mac with \(local.fullName) because Superwhisper failed: \(error.localizedDescription)"
+                configuration.model = local
+                update(id) { $0.model = local }
+                segments = try await engine.transcribe(folder: library.folder(id), preferences: configuration)
+            }
+            try Task.checkCancellation()
+            segments = await finish(segments, meetingID: id, configuration: configuration)
             try Task.checkCancellation()
             update(id) {
+                $0.notice = notice
                 $0.replaceTranscript(segments)
                 $0.status = $0.captureError == nil ? .ready : .failed
                 $0.error = $0.captureError.map { "This recording is incomplete: \($0). Its audio is protected from automatic deletion." }
@@ -134,15 +161,11 @@ extension AppState {
             return
         }
         var configuration = preferences
-        configuration.model = speechModel(for: meeting)
-        guard !configuration.model.isCloud else {
-            error = "Lines transcribed in the cloud can’t be transcribed again one at a time. Edit the line instead."
+        guard let model = lineModel(for: meeting) else {
+            error = "Transcribing one line again needs a local speech model. Download one in Settings → Transcription, or edit the line instead."
             return
         }
-        guard engine.ready(configuration.model) else {
-            error = "Download the speech model in Settings → Transcription first."
-            return
-        }
+        configuration.model = model
         redoingLineID = line.id
         runOperation { [weak self] in
             guard let self else { return }
@@ -152,7 +175,7 @@ extension AppState {
                 self.update(id) { meeting in
                     guard let index = meeting.segments.firstIndex(where: { $0.id == line.id }) else { return }
                     var segments = meeting.segments
-                    segments[index].text = result.text.isEmpty ? segments[index].text : result.text
+                    segments[index].text = result.text.isEmpty ? segments[index].text : Corrections.apply(result.text, fixes: self.preferences.replacements, terms: self.knownSpellings)
                     segments[index].language = result.language ?? language
                     segments[index].confidence = result.confidence
                     meeting.replaceTranscript(segments)
@@ -168,13 +191,15 @@ extension AppState {
         let corrected = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let meeting = meetings.first(where: { $0.id == id }), let index = meeting.segments.firstIndex(where: { $0.id == line }), !corrected.isEmpty, corrected != meeting.segments[index].text else { return }
         let terms = Self.newTerms(in: corrected, replacing: meeting.segments[index].text, known: preferences.vocabulary)
+        let fix = Corrections.swappedWord(from: meeting.segments[index].text, to: corrected)
+            .flatMap { fix in preferences.replacements.contains { $0.heard.lowercased() == fix.heard.lowercased() } ? nil : fix }
         update(id) {
             var segments = $0.segments
             segments[index].text = corrected
             segments[index].confidence = 1
             $0.replaceTranscript(segments)
         }
-        termSuggestion = terms.isEmpty ? nil : TermSuggestion(meetingID: id, terms: terms)
+        termSuggestion = terms.isEmpty && fix == nil ? nil : TermSuggestion(meetingID: id, terms: terms, fix: fix)
     }
     /// Keeps only part of a finished meeting (see `Meeting.trim`). Not while it records, transcribes or is analyzed,
     /// so notes in progress always match the part they were made from.
@@ -195,9 +220,29 @@ extension AppState {
         return Array(terms.prefix(4))
     }
     func addTerms(_ terms: [String]) {
-        let existing = preferences.vocabulary.trimmingCharacters(in: .whitespacesAndNewlines)
-        preferences.vocabulary = ([existing].filter { !$0.isEmpty } + terms).joined(separator: ", ")
+        let known = Set(preferences.terms.map { $0.lowercased() })
+        let added = terms.filter { !known.contains($0.lowercased()) }
+        if !added.isEmpty {
+            let existing = preferences.vocabulary.trimmingCharacters(in: .whitespacesAndNewlines)
+            preferences.vocabulary = ([existing].filter { !$0.isEmpty } + added).joined(separator: ", ")
+        }
         savePreferences()
+        termSuggestion = nil
+    }
+    /// Applies spellings to a meeting's transcript; `remember` keeps them for every new transcript too.
+    func applyFixes(_ fixes: [SpellingFix], to id: UUID, remember: Bool) {
+        if remember {
+            for fix in fixes {
+                preferences.replacements.removeAll { $0.heard.lowercased() == fix.heard.lowercased() }
+                preferences.replacements.append(fix)
+            }
+            addTerms(fixes.map(\.write).filter { !$0.contains(" ") })
+        }
+        update(id) { meeting in
+            meeting.replaceTranscript(Corrections.apply(meeting.segments, fixes: fixes, terms: []))
+            meeting.fixSuggestions = meeting.fixSuggestions?.filter { suggestion in !fixes.contains { $0.heard == suggestion.heard } }
+            if meeting.fixSuggestions?.isEmpty == true { meeting.fixSuggestions = nil }
+        }
         termSuggestion = nil
     }
     func analyze(_ id: UUID) {
@@ -205,6 +250,11 @@ extension AppState {
         analysisFailure = nil
         let template = preferences.template
         let model = preferences.analysisModel
+        let context = analysisContext(for: meeting)
+        let spellings = context.terms + people.flatMap { [$0.name] + $0.aliases }
+        let suggest = preferences.suggestFixes && !spellings.isEmpty
+        let system = OpenRouter.instructions(template, suggestFixes: suggest)
+        let input = meeting.analysisInput(context)
         let run: () async throws -> MeetingAnalysis
         switch preferences.analysisProvider {
         case .openRouter:
@@ -213,13 +263,13 @@ extension AppState {
                 analysisFailure = AnalysisFailure(id: id, message: "Add your OpenRouter API key in Settings → AI Analysis to analyze meetings.")
                 return
             }
-            run = { try await OpenRouter.analyze(meeting: meeting, template: template, model: model, key: key) }
+            run = { try await OpenRouter.analyze(meeting: meeting, system: system, input: input, model: model, key: key) }
         case .superwhisper:
             guard let credentials = readCloud() else {
-                analysisFailure = AnalysisFailure(id: id, message: "Connect Superwhisper in Settings → Cloud to analyze meetings with its models.")
+                analysisFailure = AnalysisFailure(id: id, message: "Connect Superwhisper in Settings → Mode to analyze meetings with its models.")
                 return
             }
-            run = { try await Superwhisper.analyze(meeting: meeting, template: template, model: model, credentials: credentials) }
+            run = { try await Superwhisper.analyze(meeting: meeting, system: system, input: input, model: model, credentials: credentials) }
         }
         analyzingID = id
         analysisTask = Task {
@@ -228,7 +278,11 @@ extension AppState {
                 let result = try await run()
                 try Task.checkCancellation()
                 let previous = meetings.first { $0.id == id }?.title
-                update(id) { $0.apply(result, template: template.name, model: model) }
+                let fixes = suggest ? Self.usableFixes(result.fixes, spellings: spellings, transcript: meeting.transcript) : []
+                update(id) {
+                    $0.apply(result, template: template.name, model: model)
+                    $0.fixSuggestions = fixes.isEmpty ? nil : fixes
+                }
                 if meetings.first(where: { $0.id == id })?.title != previous { flashRename(id) }
             } catch is CancellationError {
             } catch {
@@ -237,6 +291,20 @@ extension AppState {
         }
     }
     func cancelAnalysis() { analysisTask?.cancel() }
+    func analysisContext(for meeting: Meeting) -> AnalysisContext {
+        AnalysisContext(me: me, participants: (meeting.participants ?? []).compactMap { person($0) }, guests: meeting.guests, people: people, terms: preferences.terms)
+    }
+    /// Keeps only suggestions the model was allowed to make: a misspelling that is in the transcript, corrected to a
+    /// spelling the user gave, never something already spelled right.
+    nonisolated static func usableFixes(_ fixes: [SpellingFix], spellings: [String], transcript: String) -> [SpellingFix] {
+        let allowed = Set(spellings.map { $0.lowercased() })
+        let text = transcript.lowercased()
+        var seen = Set<String>()
+        return fixes.filter { fix in
+            allowed.contains(fix.write.lowercased()) && !allowed.contains(fix.heard.lowercased())
+                && Corrections.replacingWord(fix.heard, with: "\u{0}", in: text) != text && seen.insert(fix.heard.lowercased()).inserted
+        }
+    }
     /// Briefly highlights a meeting the AI just renamed, so the new name is noticed in the sidebar.
     func flashRename(_ id: UUID) {
         renamedID = id

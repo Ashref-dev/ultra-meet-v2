@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// The request triple of a Superwhisper license. All three go with every request; `x-id` must be the captured one,
 /// because the signature is bound to it. Kept in the Keychain as one item, never in preferences or logs.
@@ -62,9 +63,9 @@ enum Superwhisper {
         request.httpBody = body
         return try JSONDecoder().decode(ScribeTranscript.self, from: await send(request))
     }
-    static func analyze(meeting: Meeting, template: AnalysisTemplate, model: String, credentials: SuperwhisperCredentials) async throws -> MeetingAnalysis {
+    static func analyze(meeting: Meeting, system: String, input: String, model: String, credentials: SuperwhisperCredentials) async throws -> MeetingAnalysis {
         guard !meeting.keptSegments.isEmpty else { throw AppError.message("There’s no transcript to analyze yet.") }
-        let text = try await complete(model: model, system: OpenRouter.instructions(template), user: meeting.analysisInput, credentials: credentials)
+        let text = try await complete(model: model, system: system, user: input, credentials: credentials)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AppError.message("The model returned an empty answer. Try again or choose another model in Settings → AI Analysis.")
         }
@@ -113,8 +114,8 @@ enum Superwhisper {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard !(200..<300).contains(status) else { return data }
         switch status {
-        case 401: throw AppError.message("Superwhisper didn’t accept your credentials. Import them again in Settings → Cloud.")
-        case 403: throw AppError.message("Superwhisper refused the request (403). Check your credentials in Settings → Cloud, or try again later.")
+        case 401: throw AppError.message("Superwhisper didn’t accept your credentials. Connect again in Settings → Mode.")
+        case 403: throw AppError.message("Superwhisper refused the request (403). Check your credentials in Settings → Mode, or try again later.")
         case 413: throw AppError.message("This recording is too large for Superwhisper to transcribe in one piece.")
         case 429: throw AppError.message("Superwhisper is rate-limiting requests. Wait a moment and try again.")
         case 500...: throw AppError.message("Superwhisper is unavailable right now (\(status)). Try again in a moment.")
@@ -163,8 +164,9 @@ enum Scribe {
         guard chosen.count == 1 else { return nil }
         return ["English": "eng", "French": "fra", "Spanish": "spa", "German": "deu", "Italian": "ita", "Portuguese": "por", "Dutch": "nld", "Turkish": "tur", "Russian": "rus", "Hindi": "hin", "Chinese": "zho", "Japanese": "jpn", "Korean": "kor"][chosen[0]]
     }
-    /// One line per stretch of one voice: a new line when the voice changes, after a pause, or at the end of a
-    /// sentence once a line runs long. Voices are numbered in order of appearance, only when a track has several.
+    /// One line per stretch of one voice: a new line when Scribe hears the voice change, after a pause, or at the end
+    /// of a sentence once a line runs long. Scribe's speaker numbers only split lines; who spoke is decided on this
+    /// Mac by voice identification, which is more reliable.
     static func lines(_ transcript: ScribeTranscript, source: String, chosen: [String]) -> [TranscriptSegment] {
         struct Line { var speaker: String?; var start: Double; var end: Double; var text = ""; var logprobs: [Double] = [] }
         var lines: [Line] = []
@@ -190,19 +192,17 @@ enum Scribe {
                 lines.append(Line(speaker: word.speakerID, start: word.start, end: word.end, text: word.text, logprobs: word.logprob.map { [$0] } ?? []))
             }
         }
-        let speakers = lines.compactMap(\.speaker).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return lines.compactMap { line in
             let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return nil }
-            var segment = TranscriptSegment(start: line.start, end: max(line.end, line.start), text: text, source: source,
-                                            language: language(of: text, detected: transcript.languageCode, chosen: chosen),
-                                            confidence: line.logprobs.isEmpty ? nil : (exp(line.logprobs.reduce(0, +) / Double(line.logprobs.count)) * 1000).rounded() / 1000)
-            if speakers.count > 1, let speaker = line.speaker, let index = speakers.firstIndex(of: speaker) { segment.voice = index + 1 }
-            return segment
+            return TranscriptSegment(start: line.start, end: max(line.end, line.start), text: text, source: source,
+                                     language: language(of: text, detected: transcript.languageCode, chosen: chosen),
+                                     confidence: line.logprobs.isEmpty ? nil : (exp(line.logprobs.reduce(0, +) / Double(line.logprobs.count)) * 1000).rounded() / 1000)
         }
     }
-    /// Scribe names one language per file. Lines mostly in Arabic script are Arabic (or the Persian or Urdu it heard);
-    /// other lines take the detected language, or, when that was Arabic, the first other language the user speaks.
+    /// Scribe names one language per file. Lines mostly in Arabic script are Arabic (or the Persian or Urdu it heard).
+    /// Other lines are told apart among the other languages the user speaks with Apple's on-device language
+    /// recognizer (English or French, say), or take the detected language, or the one other language they speak.
     static func language(of text: String, detected code: String?, chosen: [String]) -> String? {
         let arabicScript = ["Arabic", "Persian", "Urdu"]
         let detected = code.flatMap { Locale(identifier: "en_US").localizedString(forLanguageCode: $0) }.map { $0.components(separatedBy: " (").first ?? $0 }
@@ -210,8 +210,25 @@ enum Scribe {
         guard !letters.isEmpty else { return detected }
         let arabic = letters.filter { (0x0600...0x06FF).contains($0.value) || (0x0750...0x077F).contains($0.value) || (0x08A0...0x08FF).contains($0.value) || (0xFB50...0xFEFF).contains($0.value) }.count
         if arabic * 2 > letters.count { return detected.flatMap { arabicScript.contains($0) ? $0 : nil } ?? "Arabic" }
+        let others = chosen.filter { !arabicScript.contains($0) }
+        if others.count > 1, text.split(separator: " ").count >= 3, let recognized = recognized(text, among: others) { return recognized }
         if let detected, !arabicScript.contains(detected) { return detected }
-        return chosen.first { !arabicScript.contains($0) }
+        return others.first
+    }
+    private static let naturalLanguages: [String: NLLanguage] = [
+        "English": .english, "French": .french, "Spanish": .spanish, "German": .german, "Italian": .italian, "Portuguese": .portuguese,
+        "Dutch": .dutch, "Turkish": .turkish, "Russian": .russian, "Hindi": .hindi, "Chinese": .simplifiedChinese, "Japanese": .japanese,
+        "Korean": .korean, "Indonesian": .indonesian, "Malay": .malay, "Thai": .thai, "Vietnamese": .vietnamese, "Swedish": .swedish,
+        "Danish": .danish, "Finnish": .finnish, "Polish": .polish, "Czech": .czech, "Greek": .greek, "Romanian": .romanian, "Hungarian": .hungarian
+    ]
+    static func recognized(_ text: String, among languages: [String]) -> String? {
+        let candidates = languages.compactMap { name in naturalLanguages[name].map { (name, $0) } }
+        guard candidates.count > 1 else { return nil }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = candidates.map(\.1)
+        recognizer.processString(text)
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.6 else { return nil }
+        return candidates.first { $0.1 == language }?.0
     }
     /// Drops microphone lines that only repeat what the Mac played through its speakers, as the local worker does.
     static func withoutEcho(_ segments: [TranscriptSegment]) -> [TranscriptSegment] {

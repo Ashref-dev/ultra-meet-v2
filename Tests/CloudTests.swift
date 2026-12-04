@@ -51,8 +51,8 @@ final class CloudTests: XCTestCase {
         let transcript = try JSONDecoder().decode(ScribeTranscript.self, from: Data(json.utf8))
         let lines = Scribe.lines(transcript, source: "system", chosen: ["English", "Arabic"])
         XCTAssertEqual(lines.map(\.text), ["Hi team.", "مرحبا يا", "Later"])
-        XCTAssertEqual(lines.map(\.voice), [1, 2, 1])
-        XCTAssertEqual(lines.map(\.speaker), ["Colleague 1", "Colleague 2", "Colleague 1"])
+        XCTAssertEqual(lines.map(\.voice), [nil, nil, nil], "Scribe's speaker numbers only split lines")
+        XCTAssertEqual(lines.map(\.speaker), ["Colleagues", "Colleagues", "Colleagues"])
         XCTAssertEqual(lines.map(\.language), ["English", "Arabic", "English"])
         XCTAssertEqual(lines[0].confidence, 1)
         XCTAssertEqual(lines[1].confidence ?? 0, 0.497, accuracy: 0.001)
@@ -94,8 +94,7 @@ final class CloudTests: XCTestCase {
         XCTAssertFalse(preferences.cloudConnected)
         XCTAssertEqual(preferences.analysisModel, "openrouter/free")
         var cloud = Preferences()
-        cloud.model = .scribe
-        cloud.analysisProvider = .superwhisper
+        cloud.mode = .superwhisper
         cloud.cloudConnected = true
         let decoded = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(cloud))
         XCTAssertEqual(decoded, cloud)
@@ -147,15 +146,14 @@ final class CloudTests: XCTestCase {
         let state = try AppState(root: root)
         state.readKey = { "" }
         state.readCloud = { nil }
-        state.preferences.model = .scribe
-        state.preferences.analysisProvider = .superwhisper
+        state.preferences.mode = .superwhisper
         XCTAssertFalse(state.engine.ready(.scribe))
         state.analyze(meeting.id)
-        XCTAssertEqual(state.analysisFailure?.message.contains("Settings → Cloud"), true)
+        XCTAssertEqual(state.analysisFailure?.message.contains("Settings → Mode"), true)
         XCTAssertNil(state.analyzingID)
         await state.process(meeting.id)
         XCTAssertEqual(state.meetings.first?.status, .interrupted)
-        XCTAssertEqual(state.meetings.first?.error?.contains("Connect Superwhisper in Settings → Cloud"), true)
+        XCTAssertEqual(state.meetings.first?.error?.contains("Connect Superwhisper in Settings → Mode"), true)
         state.engine.cloudConnected = true
         XCTAssertTrue(state.engine.ready(.scribe))
     }

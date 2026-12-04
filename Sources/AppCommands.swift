@@ -14,6 +14,7 @@ struct AppCommands: Commands {
             Button("Start Recording") { state.startRecording() }.keyboardShortcut("n").disabled(!state.canStart)
             Button("Import Audio…") { state.importAudio() }.keyboardShortcut("o").disabled(!state.canStart)
             Button("Meeting Library") { delegate.showLibrary() }.keyboardShortcut("l")
+            Button("Ask Your Meetings") { state.showingAsk = true; delegate.showLibrary() }.keyboardShortcut("k")
         }
         CommandGroup(before: .toolbar) {
             Button(sidebarCollapsed ? "Show Sidebar" : "Hide Sidebar") { sidebarCollapsed.toggle() }

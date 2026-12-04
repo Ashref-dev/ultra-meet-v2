@@ -75,6 +75,23 @@ struct MeetingLibrary {
     func savePreferences(_ preferences: Preferences) throws {
         try JSONEncoder().encode(preferences).write(to: root.appendingPathComponent("preferences.json"), options: .atomic)
     }
+    func savePeople(_ people: [Person]) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(people).write(to: root.appendingPathComponent("people.json"), options: .atomic)
+    }
+    func loadPeople() throws -> [Person] {
+        let url = root.appendingPathComponent("people.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        return try JSONDecoder().decode([Person].self, from: Data(contentsOf: url))
+    }
+    /// An unreadable people file is moved aside, never overwritten, so nothing the user entered is lost.
+    func setAsideUnreadablePeople() {
+        let url = root.appendingPathComponent("people.json")
+        let aside = root.appendingPathComponent("people-unreadable.json")
+        try? FileManager.default.removeItem(at: aside)
+        try? FileManager.default.moveItem(at: url, to: aside)
+    }
     func loadPreferences() throws -> Preferences {
         let url = root.appendingPathComponent("preferences.json")
         guard FileManager.default.fileExists(atPath: url.path) else { return Preferences() }

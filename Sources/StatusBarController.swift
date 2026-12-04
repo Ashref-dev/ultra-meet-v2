@@ -63,6 +63,10 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         refresh()
     }
 
+    func setSharing(_ sharing: NSWindow.SharingType) {
+        panel.sharingType = sharing
+        item.button?.window?.sharingType = sharing
+    }
     func showPanel() {
         guard !panel.isVisible else { return }
         visibility.shown = true

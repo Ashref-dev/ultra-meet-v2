@@ -95,15 +95,19 @@ struct TranscriptSegment: Codable, Identifiable, Equatable {
     var language: String?
     /// How sure the recognizer was of the words, 0 to 1. Missing for transcripts made before 0.6.
     var confidence: Double?
-    /// Which voice of its track spoke, from 1, when cloud transcription told several apart. Numbers hold within one
+    /// Which voice of its track spoke, from 1, when voice identification told several apart. Numbers hold within one
     /// meeting only.
     var voice: Int?
+    /// The person in People this line was matched to, and their name when it was matched, so transcripts read the
+    /// same even if the person is later removed.
+    var person: UUID?
+    var name: String?
     /// Microphone audio is the person recording; Mac audio is everyone else on the call.
     var speaker: String {
         switch source {
         case "microphone": return "You"
-        case "system": return voice.map { "Colleague \($0)" } ?? "Colleagues"
-        default: return voice.map { "Speaker \($0)" } ?? "Speaker"
+        case "system": return name ?? voice.map { "Colleague \($0)" } ?? "Colleagues"
+        default: return name ?? voice.map { "Speaker \($0)" } ?? "Speaker"
         }
     }
     /// Lines the recognizer read with low confidence are marked so people check them, and the AI treats them with care.
@@ -142,6 +146,18 @@ struct Meeting: Codable, Identifiable {
     /// of the transcript, AI analysis, export and copy, but audio and lines are kept, so a trim can always be undone.
     var keepFrom: Double?
     var keepUntil: Double?
+    /// People the user said are on the call, and how many others; they guide voice identification and AI notes.
+    var participants: [UUID]?
+    var guests: Int?
+    var voiceHints: [VoiceHint]?
+    var folder: String?
+    /// What the export folder last received, so a copy the user edited there is never overwritten.
+    var exportHash: String?
+    var exportFile: String?
+    /// Something worth knowing about how this meeting was processed, for example a fallback to the local model.
+    var notice: String?
+    /// Spellings AI notes suggested for this transcript, waiting for the user.
+    var fixSuggestions: [SpellingFix]?
 
     static func automaticTitle(_ date: Date = Date()) -> String {
         "Meeting · " + date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
@@ -200,18 +216,35 @@ struct Meeting: Codable, Identifiable {
         keptSegments.compactMap(\.language).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }
     /// What AI analysis reads: who is who, how much each side spoke, then the transcript with unsure lines marked.
-    var analysisInput: String {
+    var analysisInput: String { analysisInput(AnalysisContext()) }
+    func analysisInput(_ context: AnalysisContext) -> String {
         let kept = keptSegments
         let time = talkTime
         let total = max(1, time.you + time.colleagues)
         var header = ["Recorded \(createdAt.formatted(date: .complete, time: .shortened)), \(Self.timestamp(keptDuration)) long."]
+        if let me = context.me { header.append("The recorder (\"You\") is \(me.describedForNotes).") }
+        if !context.participants.isEmpty || (context.guests ?? 0) > 0 {
+            var line = "On the call, as the recorder said: " + context.participants.map(\.describedForNotes).joined(separator: "; ")
+            if let guests = context.guests, guests > 0 { line += (context.participants.isEmpty ? "" : "; plus ") + (guests == 1 ? "1 other person" : "\(guests) other people") }
+            header.append(line + ".")
+        }
+        let others = context.people.filter { person in !person.isMe && !context.participants.contains { $0.id == person.id } }
+        if !others.isEmpty { header.append("Other people the recorder works with, for spelling and context: " + others.prefix(30).map(\.describedForNotes).joined(separator: "; ") + ".") }
+        if !context.terms.isEmpty { header.append("Names and terms, spelled as the recorder wants: \(context.terms.joined(separator: ", ")).") }
         if Set(kept.map(\.source)).count > 1 || kept.contains(where: { $0.source == "system" }) {
             header.append("Talk time: You \(Self.timestamp(time.you)) (\(Int((time.you / total * 100).rounded()))%), Colleagues \(Self.timestamp(time.colleagues)) (\(Int((time.colleagues / total * 100).rounded()))%).")
         }
+        let speakers = talkTimeBySpeaker
+        if speakers.count > 1 { header.append("Talk time by speaker: " + speakers.map { "\($0.name) \(Self.timestamp($0.seconds))" }.joined(separator: ", ") + ".") }
         if !languages.isEmpty { header.append("Languages heard: \(languages.joined(separator: ", ")).") }
         if !notes.isEmpty { header.append("Notes the recorder typed during the meeting:\n\(notes)") }
         let lines = kept.map { "[\(Self.timestamp($0.start))] \($0.speaker): \($0.text)\($0.isUncertain ? " [unclear]" : "")" }
         return header.joined(separator: "\n") + "\n\nTranscript:\n" + lines.joined(separator: "\n")
+    }
+    /// Seconds per label ("You", "Mohamed", "Colleague 2"), longest first.
+    var talkTimeBySpeaker: [(name: String, seconds: Double)] {
+        keptSegments.reduce(into: [String: Double]()) { $0[$1.speaker, default: 0] += $1.duration }
+            .map { (name: $0.key, seconds: $0.value) }.sorted { $0.seconds > $1.seconds }
     }
     var shareableNotes: String {
         (notesStale == true ? "> These notes belong to an earlier transcription.\n\n" : "") + summary
@@ -231,6 +264,14 @@ struct Meeting: Codable, Identifiable {
         return value >= 3600 ? String(format: "%d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) : String(format: "%02d:%02d", value / 60, value % 60)
     }
 }
+/// Who the AI notes should know about for one meeting.
+struct AnalysisContext {
+    var me: Person?
+    var participants: [Person] = []
+    var guests: Int?
+    var people: [Person] = []
+    var terms: [String] = []
+}
 struct AnalysisTemplate: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
@@ -243,8 +284,24 @@ struct AnalysisTemplate: Codable, Identifiable, Hashable {
     ]
 }
 enum AnalysisProvider: String, Codable { case openRouter = "openrouter", superwhisper }
+/// The two ways Ultra Transcribe runs. Local: speech models on this Mac and AI notes through the user's OpenRouter
+/// key. Superwhisper: the audio goes to ElevenLabs Scribe and the notes to a language model of the user's Superwhisper
+/// plan, both through Superwhisper's API with the credentials in the Keychain (see `SuperwhisperCredentials`).
+enum AppMode: String, Codable, CaseIterable, Identifiable {
+    case local, superwhisper
+    var id: String { rawValue }
+    var title: String { self == .local ? "On this Mac" : "Superwhisper cloud" }
+}
+/// A spelling the transcript should always use: every whole-word `heard` becomes `write`.
+struct SpellingFix: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var heard: String
+    var write: String
+}
 
 struct Preferences: Codable, Equatable {
+    var mode = AppMode.local
+    /// The local speech model: used in Local mode, and in Superwhisper mode when `fallbackToLocal` steps in.
     var model: ASRModel = .best
     var source: AudioSource = .both
     var retentionDays = 7
@@ -253,9 +310,8 @@ struct Preferences: Codable, Equatable {
     /// Languages people speak in meetings, in order of choice. Each model uses the ones it supports: see `spokenLanguages`.
     var languages: [String] = []
     var vocabulary = ""
+    var replacements: [SpellingFix] = []
     var openRouterModel = "google/gemini-2.5-flash"
-    /// Who writes AI notes: OpenRouter with the user's key, or a language model of their Superwhisper plan.
-    var analysisProvider = AnalysisProvider.openRouter
     var superwhisperModel = "claude-haiku-5-5"
     var superwhisperModelName = "Haiku 5.5"
     /// Superwhisper credentials are in the Keychain. Remembered here so launch never reads the Keychain.
@@ -276,14 +332,40 @@ struct Preferences: Codable, Equatable {
     var checkForUpdates = true
     /// Becomes true once the first-run setup is finished or skipped.
     var setupDone = false
+    /// Superwhisper mode only: when Scribe can't transcribe a meeting, the local model does, if it is downloaded.
+    var fallbackToLocal = true
+    /// Tells colleagues apart by voice on this Mac and names the ones in People.
+    var identifyVoices = true
+    /// Offers to record when a call app starts using the microphone.
+    var detectCalls = true
+    /// Stops recording when the call app hangs up, or after a long silence.
+    var stopWhenCallEnds = true
+    /// Reads who is in a Slack huddle and who is talking, through Accessibility.
+    var slackNames = false
+    /// Takes the title and attendees of the calendar event happening now.
+    var useCalendar = false
+    /// Keeps the app's windows out of screen sharing, recordings and screenshots.
+    var hideFromScreenSharing = true
+    /// Lets AI notes suggest spellings for misheard names, from People and Names and terms.
+    var suggestFixes = true
+    /// A folder (for example an Obsidian vault) that receives a Markdown copy of every finished meeting.
+    var exportFolder: String?
+    var folders: [String] = []
+    /// Who answers Ask: the user's own key or signed-in CLI, never the Superwhisper plan.
+    var askProvider = AskProvider.openRouter
+    var askModel = ""
 
     var template: AnalysisTemplate { templates.first { $0.id == templateID } ?? templates.first ?? AnalysisTemplate.defaults[0] }
+    /// The model that transcribes new meetings in the current mode.
+    var transcriptionModel: ASRModel { mode == .superwhisper ? .scribe : model }
+    var analysisProvider: AnalysisProvider { mode == .superwhisper ? .superwhisper : .openRouter }
     var analysisModel: String { analysisProvider == .superwhisper ? superwhisperModel : openRouterModel }
     var analysisModelName: String { analysisProvider == .superwhisper ? superwhisperModelName : openRouterModel.components(separatedBy: "/").last ?? openRouterModel }
     var analysisProviderName: String { analysisProvider == .superwhisper ? "Superwhisper" : "OpenRouter" }
-    /// What the model is told: every chosen language it knows, the first of them for one-language models, none for
+    /// What `model` is told: every chosen language it knows, the first of them for one-language models, none for
     /// models that detect the language themselves.
-    var spokenLanguages: [String] {
+    var spokenLanguages: [String] { spokenLanguages(for: model) }
+    func spokenLanguages(for model: ASRModel) -> [String] {
         let usable = languages.filter(model.languages.contains)
         switch model.languageMode {
         case .several: return usable
@@ -291,35 +373,62 @@ struct Preferences: Codable, Equatable {
         case .automatic: return []
         }
     }
+    var terms: [String] {
+        vocabulary.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
 
-    private enum LegacyKeys: String, CodingKey { case language }
+    /// `analysisProvider` and `model == .scribe` were how 0.7.3 chose the cloud; they become Superwhisper mode.
+    private enum LegacyKeys: String, CodingKey { case language, analysisProvider }
     init() {}
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        let legacyValues = try? decoder.container(keyedBy: LegacyKeys.self)
         let defaults = Preferences()
-        model = (try? values.decodeIfPresent(ASRModel.self, forKey: .model)) ?? defaults.model
-        source = (try? values.decodeIfPresent(AudioSource.self, forKey: .source)) ?? defaults.source
-        retentionDays = (try? values.decodeIfPresent(Int.self, forKey: .retentionDays)) ?? defaults.retentionDays
-        launchAtLogin = (try? values.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? defaults.launchAtLogin
-        appearance = (try? values.decodeIfPresent(String.self, forKey: .appearance)) ?? defaults.appearance
-        let legacy = (try? decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(String.self, forKey: .language)) ?? nil
+        let storedModel = values.value(.model, or: defaults.model)
+        model = storedModel.isCloud ? defaults.model : storedModel
+        let legacyProvider = legacyValues.flatMap { try? $0.decodeIfPresent(AnalysisProvider.self, forKey: .analysisProvider) } ?? nil
+        mode = values.value(.mode, or: storedModel.isCloud || legacyProvider == .superwhisper ? .superwhisper : defaults.mode)
+        source = values.value(.source, or: defaults.source)
+        retentionDays = values.value(.retentionDays, or: defaults.retentionDays)
+        launchAtLogin = values.value(.launchAtLogin, or: defaults.launchAtLogin)
+        appearance = values.value(.appearance, or: defaults.appearance)
+        let legacy = legacyValues.flatMap { try? $0.decodeIfPresent(String.self, forKey: .language) } ?? nil
         languages = (try? values.decodeIfPresent([String].self, forKey: .languages)) ?? legacy.flatMap { ASRModel.best.languages.contains($0) ? [$0] : nil } ?? []
-        vocabulary = (try? values.decodeIfPresent(String.self, forKey: .vocabulary)) ?? defaults.vocabulary
-        openRouterModel = (try? values.decodeIfPresent(String.self, forKey: .openRouterModel)) ?? defaults.openRouterModel
-        analysisProvider = (try? values.decodeIfPresent(AnalysisProvider.self, forKey: .analysisProvider)) ?? defaults.analysisProvider
-        superwhisperModel = (try? values.decodeIfPresent(String.self, forKey: .superwhisperModel)) ?? defaults.superwhisperModel
-        superwhisperModelName = (try? values.decodeIfPresent(String.self, forKey: .superwhisperModelName)) ?? defaults.superwhisperModelName
-        cloudConnected = (try? values.decodeIfPresent(Bool.self, forKey: .cloudConnected)) ?? defaults.cloudConnected
+        vocabulary = values.value(.vocabulary, or: defaults.vocabulary)
+        replacements = values.value(.replacements, or: defaults.replacements)
+        openRouterModel = values.value(.openRouterModel, or: defaults.openRouterModel)
+        superwhisperModel = values.value(.superwhisperModel, or: defaults.superwhisperModel)
+        superwhisperModelName = values.value(.superwhisperModelName, or: defaults.superwhisperModelName)
+        cloudConnected = values.value(.cloudConnected, or: defaults.cloudConnected)
         templates = (try? values.decodeIfPresent([AnalysisTemplate].self, forKey: .templates)).flatMap { $0.isEmpty ? nil : $0 } ?? defaults.templates
         templateID = try? values.decodeIfPresent(UUID.self, forKey: .templateID)
-        liveTranscription = (try? values.decodeIfPresent(Bool.self, forKey: .liveTranscription)) ?? defaults.liveTranscription
-        globalShortcut = (try? values.decodeIfPresent(Bool.self, forKey: .globalShortcut)) ?? defaults.globalShortcut
-        notifyWhenReady = (try? values.decodeIfPresent(Bool.self, forKey: .notifyWhenReady)) ?? defaults.notifyWhenReady
-        analyzeAfterTranscription = (try? values.decodeIfPresent(Bool.self, forKey: .analyzeAfterTranscription)) ?? defaults.analyzeAfterTranscription
+        liveTranscription = values.value(.liveTranscription, or: defaults.liveTranscription)
+        globalShortcut = values.value(.globalShortcut, or: defaults.globalShortcut)
+        notifyWhenReady = values.value(.notifyWhenReady, or: defaults.notifyWhenReady)
+        analyzeAfterTranscription = values.value(.analyzeAfterTranscription, or: defaults.analyzeAfterTranscription)
         microphone = try? values.decodeIfPresent(String.self, forKey: .microphone)
         microphoneChannel = try? values.decodeIfPresent(Int.self, forKey: .microphoneChannel)
-        checkForUpdates = (try? values.decodeIfPresent(Bool.self, forKey: .checkForUpdates)) ?? defaults.checkForUpdates
-        setupDone = (try? values.decodeIfPresent(Bool.self, forKey: .setupDone)) ?? defaults.setupDone
+        checkForUpdates = values.value(.checkForUpdates, or: defaults.checkForUpdates)
+        setupDone = values.value(.setupDone, or: defaults.setupDone)
+        fallbackToLocal = values.value(.fallbackToLocal, or: defaults.fallbackToLocal)
+        identifyVoices = values.value(.identifyVoices, or: defaults.identifyVoices)
+        detectCalls = values.value(.detectCalls, or: defaults.detectCalls)
+        stopWhenCallEnds = values.value(.stopWhenCallEnds, or: defaults.stopWhenCallEnds)
+        slackNames = values.value(.slackNames, or: defaults.slackNames)
+        useCalendar = values.value(.useCalendar, or: defaults.useCalendar)
+        hideFromScreenSharing = values.value(.hideFromScreenSharing, or: defaults.hideFromScreenSharing)
+        suggestFixes = values.value(.suggestFixes, or: defaults.suggestFixes)
+        exportFolder = try? values.decodeIfPresent(String.self, forKey: .exportFolder)
+        folders = values.value(.folders, or: defaults.folders)
+        askProvider = values.value(.askProvider, or: defaults.askProvider)
+        askModel = values.value(.askModel, or: defaults.askModel)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// A stored value, or `fallback` when it is missing or unreadable, so older and newer files always open.
+    func value<T: Decodable>(_ key: Key, or fallback: T) -> T {
+        ((try? decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
     }
 }
 

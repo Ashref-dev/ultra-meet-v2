@@ -7,6 +7,8 @@ struct LibraryView: View {
     @State private var deleteID: UUID?
     @State private var dropTargeted = false
     @AppStorage("sidebarCollapsed") private var collapsed = false
+    /// The folder the sidebar shows; empty shows every meeting.
+    @AppStorage("libraryFolder") private var folder = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// A sized image preserves the circle and colors inside AppKit's native swipe action.
     private static let trashActionImage: NSImage = {
@@ -31,8 +33,9 @@ struct LibraryView: View {
     /// expensive part, so the query is folded once and each meeting is read once.
     var results: [SearchResult] {
         let query = state.search.trimmingCharacters(in: .whitespaces).searchFolded
-        guard !query.isEmpty else { return state.meetings.map { SearchResult(meeting: $0, line: nil) } }
-        return state.meetings.compactMap { meeting in
+        let shown = folder.isEmpty ? state.meetings : state.meetings.filter { $0.folder == folder }
+        guard !query.isEmpty else { return shown.map { SearchResult(meeting: $0, line: nil) } }
+        return shown.compactMap { meeting in
             if meeting.title.searchFolded.contains(query) { return SearchResult(meeting: meeting, line: nil) }
             let line = meeting.segments.first { $0.text.searchFolded.contains(query) }
             guard line != nil || meeting.summary.searchFolded.contains(query) || meeting.notes.searchFolded.contains(query) else { return nil }
@@ -52,11 +55,18 @@ struct LibraryView: View {
                         .transition(.opacity)
                 }
                 Group {
-                    if let meeting = state.selected { MeetingDetail(state: state, meeting: meeting) } else { emptyState }
+                    if state.showingAsk {
+                        AskView(state: state, session: state.ask, folder: folder.isEmpty ? nil : folder)
+                    } else if let meeting = state.selected {
+                        MeetingDetail(state: state, meeting: meeting)
+                    } else {
+                        emptyState
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .animation(reduceMotion ? nil : Theme.feedback, value: state.error)
+            .animation(reduceMotion ? nil : Theme.feedback, value: state.showingAsk)
         }
         .background(Theme.paper.ignoresSafeArea())
         .overlay { if dropTargeted { dropHint.transition(.opacity) } }
@@ -113,11 +123,24 @@ struct LibraryView: View {
             }
             .padding(.horizontal, 12)
             SearchField(prompt: "Search meetings", text: $state.search, findShortcut: true)
-                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
+                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
+            Button { state.showingAsk = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "text.magnifyingglass").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.orange).frame(width: 16)
+                    Text("Ask your meetings").font(.system(size: 12.5, weight: state.showingAsk ? .semibold : .regular))
+                    Spacer()
+                    ShortcutHint("⌘K")
+                }
+                .padding(.horizontal, 10).frame(height: Theme.controlHeight)
+            }
+            .buttonStyle(RowStyle(selected: state.showingAsk))
+            .accessibilityAddTraits(state.showingAsk ? .isSelected : [])
+            .padding(.horizontal, 10)
+            FolderBar(state: state, folder: $folder).padding(.top, 6).padding(.bottom, 6)
             ScrollViewReader { proxy in
             List(results) { result in
                 let meeting = result.meeting
-                Button { state.selectedID = meeting.id } label: {
+                Button { state.showingAsk = false; state.selectedID = meeting.id } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         MeetingRow(state: state, meeting: meeting)
                         if let line = result.line {
@@ -131,8 +154,9 @@ struct LibraryView: View {
                     }
                     .padding(.horizontal, 12).padding(.vertical, 12)
                 }
-                .buttonStyle(RowStyle(selected: meeting.id == state.selectedID))
+                .buttonStyle(RowStyle(selected: meeting.id == state.selectedID && !state.showingAsk))
                 .accessibilityAddTraits(meeting.id == state.selectedID ? .isSelected : [])
+                .draggable(meeting.id.uuidString)
                 .selectionDisabled()
                 .listRowInsets(EdgeInsets(top: 1, leading: 10, bottom: 1, trailing: 10))
                 .listRowSeparator(.hidden)
@@ -152,6 +176,7 @@ struct LibraryView: View {
                 }
                 .contextMenu {
                     Button("Export Markdown…") { state.export(meeting) }
+                    FolderMenu(state: state, meeting: meeting)
                     Button("Show in Finder") { NSWorkspace.shared.open(state.library.folder(meeting.id)) }
                     Divider()
                     Button("Move to Trash…", role: .destructive) { deleteID = meeting.id }.disabled(state.isProtected(meeting.id))
@@ -165,7 +190,10 @@ struct LibraryView: View {
                 withAnimation(reduceMotion ? nil : Theme.selection) { proxy.scrollTo(id) }
             }
             .overlay {
-                if results.isEmpty && !state.meetings.isEmpty { Text("No matches").font(.system(size: 12)).foregroundStyle(Theme.secondary) }
+                if results.isEmpty && !state.meetings.isEmpty {
+                    Text(state.search.isEmpty && !folder.isEmpty ? "No meetings in \(folder) yet. Drag meetings onto its name." : "No matches")
+                        .font(.system(size: 12)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(24)
+                }
             }
             }
         }
@@ -198,5 +226,66 @@ struct LibraryView: View {
             Button { state.startRecording() } label: { Text("Start recording") }.buttonStyle(ControlStyle(kind: .primary)).disabled(!state.canStart)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.paper)
+    }
+}
+
+/// Folders as pills above the meeting list: All, each folder, and a button to add one. Drop a meeting on a pill to
+/// move it there.
+private struct FolderBar: View {
+    @ObservedObject var state: AppState
+    @Binding var folder: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                FolderPill(title: "All", selected: folder.isEmpty) { folder = "" } drop: { _ in }
+                ForEach(state.preferences.folders, id: \.self) { name in
+                    FolderPill(title: name, selected: folder == name) { folder = name } drop: { id in state.moveMeeting(id, to: name) }
+                        .contextMenu {
+                            Button("Rename…") { NewFolderPrompt.ask(title: "Rename Folder", initial: name) { new in state.renameFolder(name, to: new); if folder == name { folder = new } } }
+                            Button("Remove Folder", role: .destructive) { state.removeFolder(name); if folder == name { folder = "" } }
+                        }
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+                }
+                Button { NewFolderPrompt.ask { name in if let created = state.addFolder(name) { folder = created } } } label: {
+                    Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                }
+                .buttonStyle(ControlStyle(kind: .quiet, compact: true, square: true)).help("New folder").accessibilityLabel("New folder")
+            }
+            .padding(.horizontal, 12)
+        }
+        .scrollIndicators(.never)
+        .animation(reduceMotion ? nil : Theme.selection, value: state.preferences.folders)
+    }
+}
+
+private struct FolderPill: View {
+    let title: String
+    let selected: Bool
+    let choose: () -> Void
+    let drop: (UUID) -> Void
+    @State private var hovering = false
+    @State private var targeted = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        Button(action: choose) {
+            Text(title).font(.system(size: 11.5, weight: selected ? .semibold : .medium)).lineLimit(1)
+                .foregroundStyle(selected ? Theme.orangeText : Color.primary)
+                .padding(.horizontal, 10).frame(height: 24)
+                .background(selected ? Theme.selectionFill : hovering ? Theme.line.opacity(0.7) : Theme.line.opacity(0.35), in: Capsule())
+                .overlay(Capsule().strokeBorder(targeted ? Theme.orange : .clear, lineWidth: 1.5))
+                .scaleEffect(targeted && !reduceMotion ? 1.06 : 1)
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovering = $0 }
+        .animation(reduceMotion ? nil : Theme.feedback, value: hovering)
+        .animation(reduceMotion ? nil : Theme.feedback, value: targeted)
+        .animation(reduceMotion ? nil : Theme.selection, value: selected)
+        .dropDestination(for: String.self) { items, _ in
+            guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+            drop(id)
+            return true
+        } isTargeted: { targeted = $0 && title != "All" }
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

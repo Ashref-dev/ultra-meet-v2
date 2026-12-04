@@ -4,15 +4,18 @@ import ServiceManagement
 import UniformTypeIdentifiers
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, recording, transcription, analysis, cloud, storage, credits
+    case general, mode, recording, transcription, people, analysis, ask, integrations, storage, credits
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: return "General"
+        case .mode: return "Mode"
         case .recording: return "Recording"
         case .transcription: return "Transcription"
+        case .people: return "People"
         case .analysis: return "AI Analysis"
-        case .cloud: return "Cloud"
+        case .ask: return "Ask"
+        case .integrations: return "Integrations"
         case .storage: return "Storage"
         case .credits: return "Credits"
         }
@@ -20,10 +23,13 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "gearshape"
+        case .mode: return "switch.2"
         case .recording: return "mic"
         case .transcription: return "waveform"
+        case .people: return "person.2"
         case .analysis: return "sparkles"
-        case .cloud: return "cloud"
+        case .ask: return "text.bubble"
+        case .integrations: return "puzzlepiece.extension"
         case .storage: return "internaldrive"
         case .credits: return "info.circle"
         }
@@ -35,12 +41,18 @@ struct AnalysisFailure: Equatable { let id: UUID; let message: String }
 final class AppState: ObservableObject {
     @Published var meetings: [Meeting]
     @Published var preferences: Preferences
+    @Published var people: [Person]
     @Published var selectedID: UUID?
     @Published var activeID: UUID?
     @Published var processingID: UUID?
     /// The recording being transcribed while it records.
     @Published var liveID: UUID?
     @Published var redoingLineID: UUID?
+    /// The meeting whose voices are being identified again.
+    @Published var identifyingID: UUID?
+    /// Who the user says is on the next call, chosen in the panel before or during recording; cleared after Stop.
+    @Published var nextParticipants: [UUID] = []
+    @Published var nextGuests = 0
     @Published var termSuggestion: TermSuggestion?
     @Published var pendingID: UUID?
     @Published var analyzingID: UUID?
@@ -63,6 +75,22 @@ final class AppState: ObservableObject {
     let recorder = AudioRecorder()
     let engine: LocalEngine
     let updater = Updater()
+    let calls = CallWatcher()
+    let ask = AskSession()
+    /// The library shows Ask instead of a meeting.
+    @Published var showingAsk = false
+    /// A meeting to play from a time once it is shown, from an Ask citation.
+    @Published var pendingSeek: (id: UUID, seconds: Double)?
+    /// The call app whose end is about to stop the recording, and when it will.
+    @Published var endingCall: (name: String, at: Date)?
+    var callEnd: CallEndDetector?
+    var callTimer: Timer?
+    var offeredCalls: Set<CallApp> = []
+    /// Who Slack showed talking during a recording, kept until that meeting is transcribed.
+    var huddles: [UUID: SlackHuddleSampler] = [:]
+    var exportTasks: [UUID: Task<Void, Never>] = [:]
+    /// Keeps the app's windows out of screen sharing; set by the application delegate.
+    var applyWindowPrivacy: () -> Void = {}
     private var hotKey: GlobalHotKey?
     var recordingTimer: Timer?
     var startupTask: Task<Void, Never>?
@@ -83,7 +111,7 @@ final class AppState: ObservableObject {
     var isWorking: Bool { processingID != nil || engine.busy || !queued.isEmpty }
     var canStart: Bool { activeID == nil && !starting && startupTask == nil && !preparingToQuit }
     func isProtected(_ id: UUID) -> Bool {
-        id == activeID || id == processingID || id == liveID || id == pendingID || id == compactingID || queued.contains(id)
+        id == activeID || id == processingID || id == liveID || id == pendingID || id == compactingID || id == identifyingID || queued.contains(id)
             || (versus?.meetingID == id && versus?.isRunning == true)
             || (redoingLineID != nil && meetings.first(where: { $0.id == id })?.segments.contains(where: { $0.id == redoingLineID }) == true)
     }
@@ -93,7 +121,14 @@ final class AppState: ObservableObject {
         preferences = try library.loadPreferences()
         let snapshot = try library.snapshot()
         meetings = snapshot.meetings
-        error = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: "\n\n")
+        var warnings = snapshot.warnings
+        do { people = try library.loadPeople() }
+        catch {
+            people = []
+            warnings.append("Your People list couldn’t be read, so it starts empty. The file is kept as people-unreadable.json in the library. \(error.localizedDescription)")
+            library.setAsideUnreadablePeople()
+        }
+        self.error = warnings.isEmpty ? nil : warnings.joined(separator: "\n\n")
         engine = LocalEngine(root: library.root)
         engine.cloudConnected = preferences.cloudConnected
         library.clearScratch()
@@ -121,6 +156,13 @@ final class AppState: ObservableObject {
         guard let index = meetings.firstIndex(where: { $0.id == id }) else { return }
         change(&meetings[index])
         do { try library.save(meetings[index]) } catch { self.error = "Could not save this meeting: \(error.localizedDescription)" }
+        if preferences.exportFolder != nil && meetings[index].status == .ready { scheduleExport(id) }
+    }
+    func open(_ id: UUID, at seconds: Double?) {
+        showingAsk = false
+        selectedID = id
+        if let seconds { pendingSeek = (id, seconds) }
+        showMeeting(id)
     }
     func rename(_ id: UUID, to title: String) {
         update(id) { $0.title = title; $0.titleEdited = true }
@@ -133,6 +175,8 @@ final class AppState: ObservableObject {
                 app.appearance = preferences.appearance == "light" ? NSAppearance(named: .aqua) : preferences.appearance == "dark" ? NSAppearance(named: .darkAqua) : nil
             }
             applyGlobalShortcut()
+            applyWindowPrivacy()
+            applyCallWatching()
         } catch { self.error = error.localizedDescription }
     }
     /// Control-Option-Command-R toggles recording from any app. Registered only in the running app, never in tests.
@@ -149,6 +193,40 @@ final class AppState: ObservableObject {
     }
     func saveOpenRouterKey(_ key: String) throws {
         try Keychain.save(key)
+    }
+    var me: Person? { people.first(where: \.isMe) }
+    var colleagues: [Person] { people.filter { !$0.isMe } }
+    func person(_ id: UUID?) -> Person? { id.flatMap { id in people.first { $0.id == id } } }
+    /// Adds or updates a person. Only one person is the recorder; a renamed person is renamed in every transcript.
+    func savePerson(_ person: Person) {
+        var person = person
+        person.name = person.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        person.aliases = person.aliases.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !person.name.isEmpty else { return }
+        person.updatedAt = Date()
+        let renamed = people.first { $0.id == person.id }.map { $0.name != person.name } ?? false
+        if person.isMe { for index in people.indices where people[index].id != person.id { people[index].isMe = false } }
+        if let index = people.firstIndex(where: { $0.id == person.id }) { people[index] = person } else { people.append(person) }
+        people.sort { ($0.isMe ? 0 : 1, $0.name.localizedLowercase) < ($1.isMe ? 0 : 1, $1.name.localizedLowercase) }
+        persistPeople()
+        guard renamed else { return }
+        for meeting in meetings where meeting.segments.contains(where: { $0.person == person.id }) {
+            update(meeting.id) { meeting in
+                meeting.segments = meeting.segments.map { line in
+                    var line = line
+                    if line.person == person.id { line.name = person.name }
+                    return line
+                }
+            }
+        }
+    }
+    /// Forgets a person and their voiceprint. Transcripts keep the name they were labeled with.
+    func removePerson(_ id: UUID) {
+        people.removeAll { $0.id == id }
+        persistPeople()
+    }
+    func persistPeople() {
+        do { try library.savePeople(people) } catch { self.error = "Your People list couldn’t be saved: \(error.localizedDescription)" }
     }
     func saveCloud(_ credentials: SuperwhisperCredentials?) throws {
         if let credentials { try credentials.save() } else { try SuperwhisperCredentials.remove() }
@@ -187,14 +265,43 @@ final class AppState: ObservableObject {
         do { try library.removeAudio(id); update(id) { $0.audioDeleted = true } }
         catch { self.error = error.localizedDescription }
     }
-    func export(_ meeting: Meeting) {
+    /// Saves a meeting as Markdown (optionally with Obsidian properties), Word, subtitles or plain text.
+    func export(_ meeting: Meeting, format: ExportFormat = .markdown, frontmatter: Bool = false) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = meeting.title.replacingOccurrences(of: "/", with: "-") + ".md"
-        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        panel.nameFieldStringValue = MeetingExport.fileName(meeting, format: format)
+        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .plainText]
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try meeting.markdown.write(to: url, atomically: true, encoding: .utf8) }
-        catch { self.error = error.localizedDescription }
+        do {
+            let data = format == .markdown ? Data(MeetingExport.markdown(meeting, frontmatter: frontmatter).utf8) : try MeetingExport.data(meeting, format: format)
+            try data.write(to: url, options: .atomic)
+        } catch { self.error = "This meeting couldn’t be exported: \(error.localizedDescription)" }
+    }
+    // MARK: Folders
+    func moveMeeting(_ id: UUID, to folder: String?) {
+        update(id) { $0.folder = folder }
+    }
+    func addFolder(_ name: String) -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        if let existing = preferences.folders.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { return existing }
+        preferences.folders.append(name)
+        preferences.folders.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        savePreferences()
+        return name
+    }
+    func renameFolder(_ old: String, to new: String) {
+        let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !new.isEmpty, new != old, !preferences.folders.contains(new) else { return }
+        preferences.folders = preferences.folders.map { $0 == old ? new : $0 }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        savePreferences()
+        for meeting in meetings where meeting.folder == old { update(meeting.id) { $0.folder = new } }
+    }
+    /// Removes the folder only; its meetings stay in the library, outside any folder.
+    func removeFolder(_ name: String) {
+        preferences.folders.removeAll { $0 == name }
+        savePreferences()
+        for meeting in meetings where meeting.folder == name { update(meeting.id) { $0.folder = nil } }
     }
     func importAudio() {
         guard canStart else { return }
@@ -210,7 +317,7 @@ final class AppState: ObservableObject {
         guard canStart else { return }
         do {
             var meeting = Meeting(title: url.deletingPathExtension().lastPathComponent)
-            meeting.model = preferences.model
+            meeting.model = preferences.transcriptionModel
             meeting.source = .microphone
             meeting.status = .importing
             meeting.titleEdited = false

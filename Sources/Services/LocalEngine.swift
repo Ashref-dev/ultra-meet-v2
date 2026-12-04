@@ -84,7 +84,7 @@ final class LocalEngine: ObservableObject {
     }
     /// Uploads each track, compressed, to ElevenLabs Scribe at the same time, then merges the lines like the worker.
     private func transcribeInCloud(folder: URL, preferences: Preferences, output: URL?) async throws -> [TranscriptSegment] {
-        guard let credentials = cloudCredentials() else { throw AppError.message("Connect Superwhisper in Settings → Cloud, then choose Transcribe Again.") }
+        guard let credentials = cloudCredentials() else { throw AppError.message("Connect Superwhisper in Settings → Mode, then choose Transcribe Again.") }
         let tracks = MeetingLibrary.tracks(in: folder)
         guard !tracks.isEmpty else { throw AppError.message("This meeting has no audio to transcribe.") }
         busy = true

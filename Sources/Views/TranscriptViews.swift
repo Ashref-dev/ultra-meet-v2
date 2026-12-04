@@ -8,7 +8,7 @@ struct SpeakerBlock: Identifiable {
     var id: UUID { segments[0].id }
     static func group(_ segments: [TranscriptSegment]) -> [SpeakerBlock] {
         segments.reduce(into: []) { blocks, segment in
-            if blocks.last?.source == segment.source && blocks.last?.segments.last?.voice == segment.voice { blocks[blocks.count - 1].segments.append(segment) }
+            if let last = blocks.last?.segments.last, last.source == segment.source, last.voice == segment.voice, last.person == segment.person, last.name == segment.name { blocks[blocks.count - 1].segments.append(segment) }
             else { blocks.append(SpeakerBlock(source: segment.source, segments: [segment])) }
         }
     }
@@ -28,6 +28,8 @@ struct LineActions {
     var trim: ((_ from: Double?, _ until: Double?) -> Void)?
     var keepFrom: Double?
     var keepUntil: Double?
+    /// The "who is this" menu for a colleague's turn; nil where names can't change (live, in progress).
+    var nameMenu: ((SpeakerBlock) -> AnyView)?
 }
 
 /// One speaker turn: avatar and name on top, a colored rail binding every line underneath to them.
@@ -48,13 +50,25 @@ struct SpeakerBlockView: View {
         let color = Theme.speakerColor(block.source)
         HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 6) {
-                SpeakerAvatar(source: block.source, size: 26)
+                SpeakerAvatar(source: block.source, size: 26, initials: block.segments[0].name.map { Person(name: $0).initials })
                 Capsule().fill(color.opacity(0.22)).frame(width: 2).frame(maxHeight: .infinity)
             }
             .frame(width: 26)
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(block.segments[0].speaker).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.speakerText(block.source))
+                    if block.source == "system", let menu = actions?.nameMenu {
+                        Menu { menu(block) } label: {
+                            HStack(spacing: 4) {
+                                Text(block.segments[0].speaker).font(.system(size: 13, weight: .semibold))
+                                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).opacity(0.6)
+                            }
+                            .foregroundStyle(Theme.speakerText(block.source))
+                        }
+                        .menuStyle(.button).buttonStyle(NameButtonStyle()).menuIndicator(.hidden).fixedSize()
+                        .help("Who is this? Naming a voice teaches it for next time.")
+                    } else {
+                        Text(block.segments[0].speaker).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.speakerText(block.source))
+                    }
                     MonoLabel(Meeting.timestamp(block.segments[0].start))
                 }
                 .padding(.top, 4)
@@ -165,6 +179,25 @@ struct SpeakerBlockView: View {
     func hint(_ segment: TranscriptSegment) -> String {
         let use = actions?.canSeek == true ? "Click to play from here. Double-click to correct." : "Double-click to correct."
         return segment.isUncertain ? "The recognizer was unsure about this line. \(use)" : use
+    }
+}
+
+/// A speaker's name that opens a menu: quiet until hovered, then a soft pill.
+struct NameButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { NameBody(configuration: configuration) }
+    private struct NameBody: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(hovering || configuration.isPressed ? Theme.colleagues.opacity(0.12) : .clear, in: Capsule())
+                .padding(.horizontal, -6).padding(.vertical, -2)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .onHover { hovering = $0 }
+                .animation(reduceMotion ? nil : Theme.feedback, value: hovering)
+        }
     }
 }
 

@@ -175,7 +175,8 @@ struct VersusComparison {
 extension AppState {
     /// Why a model can't join a comparison now, or nil when it can.
     func versusUnavailable(_ model: ASRModel) -> String? {
-        guard engine.ready(model) else { return model.isCloud ? "Connect Superwhisper in Settings → Cloud" : "Not downloaded" }
+        if model.isCloud && preferences.mode != .superwhisper { return "Superwhisper mode only: Local mode never uploads audio" }
+        guard engine.ready(model) else { return model.isCloud ? "Connect Superwhisper in Settings → Mode" : "Not downloaded" }
         var configuration = preferences
         configuration.model = model
         if model.languageMode == .one && configuration.spokenLanguages.isEmpty { return "Choose one of its languages in Settings → Transcription" }
