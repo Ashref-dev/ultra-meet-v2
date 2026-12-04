@@ -90,28 +90,9 @@ enum Superwhisper {
     /// Text of a streamed answer in any of the three shapes the proxy returns (Anthropic, Gemini, OpenAI), or of a
     /// plain JSON answer when a gateway doesn't stream.
     static func streamedText(_ body: String) -> String {
-        let events = body.components(separatedBy: .newlines).compactMap { line -> String? in
-            guard line.hasPrefix("data:") else { return nil }
-            let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-            return payload == "[DONE]" ? nil : payload
-        }
+        let events = body.components(separatedBy: .newlines).compactMap(SSE.payload)
         let payloads = events.isEmpty ? [body] : events
-        return payloads.compactMap { payload -> String? in
-            guard let object = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { return nil }
-            return text(in: object)
-        }.joined()
-    }
-    private static func text(in event: [String: Any]) -> String? {
-        if let delta = event["delta"] as? [String: Any], delta["type"] as? String == "text_delta" { return delta["text"] as? String }
-        if let block = event["content_block"] as? [String: Any] { return block["text"] as? String }
-        if let candidates = event["candidates"] as? [[String: Any]] {
-            return candidates.flatMap { (($0["content"] as? [String: Any])?["parts"] as? [[String: Any]]) ?? [] }.compactMap { $0["text"] as? String }.joined()
-        }
-        if let choices = event["choices"] as? [[String: Any]] {
-            return choices.compactMap { (($0["delta"] ?? $0["message"]) as? [String: Any])?["content"] as? String }.joined()
-        }
-        if let content = event["content"] as? [[String: Any]] { return content.compactMap { $0["text"] as? String }.joined() }
-        return nil
+        return payloads.compactMap { SSE.object($0).flatMap(SSE.text) }.joined()
     }
     private static func request(_ path: String, credentials: SuperwhisperCredentials) -> URLRequest {
         var request = URLRequest(url: base.appendingPathComponent(path))
