@@ -11,3 +11,4 @@ __pycache__/
 .omo/
 .ruff_cache/
 .vercel
+dist/
