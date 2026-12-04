@@ -193,13 +193,15 @@ final class SlackHuddleSampler: @unchecked Sendable {
 
     /// Starts sampling. `elapsed` is the recording's own clock, so pauses do not shift the timeline. Does nothing
     /// without Accessibility permission.
-    func start(elapsed: @escaping @Sendable () -> Double) {
+    /// `elapsed` is the recording's time, or nil while it is paused, when nothing is sampled.
+    func start(elapsed: @escaping @Sendable () -> Double?) {
         guard trusted() else { return }
         let source = DispatchSource.makeTimerSource(queue: queue)
         source.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(100))
         source.setEventHandler { [weak self] in
             guard let self, self.trusted() else { return }
-            self.record(self.read(), at: elapsed())
+            guard let seconds = elapsed() else { return }
+            self.record(self.read(), at: seconds)
         }
         lock.withLock {
             timer?.cancel()

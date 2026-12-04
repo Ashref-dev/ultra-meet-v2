@@ -162,4 +162,21 @@ final class AskTests: XCTestCase {
             XCTAssertFalse(AskCitations.parse(answer).isEmpty)
         }
     }
+
+    func testMeetingsKeepTheirTagsAcrossAConversation() {
+        func meeting(_ title: String, _ text: String) -> Meeting {
+            var meeting = Meeting(title: title)
+            meeting.segments = [TranscriptSegment(start: 0, end: 5, text: text, source: "system")]
+            return meeting
+        }
+        let pricing = meeting("Pricing", "The price is 49 euros per seat.")
+        let hiring = meeting("Hiring", "We hire two engineers in March.")
+        let index = AskIndex(meetings: [pricing, hiring])
+        let first = index.context(question: "price", scope: nil)
+        let followUp = index.context(question: "hire engineers", scope: nil, tags: Dictionary(uniqueKeysWithValues: first.sources.map { ($0.meetingID, $0.tag) }))
+        XCTAssertEqual(first.sources.first { $0.meetingID == hiring.id }?.tag, followUp.sources.first { $0.meetingID == hiring.id }?.tag)
+        XCTAssertEqual(first.sources.first { $0.meetingID == pricing.id }?.tag, followUp.sources.first { $0.meetingID == pricing.id }?.tag)
+        let fresh = index.context(question: "hire", scope: [hiring.id], tags: [pricing.id: "M1"])
+        XCTAssertEqual(fresh.sources.map(\.tag), ["M2"], "a new meeting never reuses a tag already given")
+    }
 }

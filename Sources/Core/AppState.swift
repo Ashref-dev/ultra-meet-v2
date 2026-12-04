@@ -88,6 +88,7 @@ final class AppState: ObservableObject {
     var offeredCalls: Set<CallApp> = []
     /// Who Slack showed talking during a recording, kept until that meeting is transcribed.
     var huddles: [UUID: SlackHuddleSampler] = [:]
+    var recordingClockFeed: SampleClock?
     var exportTasks: [UUID: Task<Void, Never>] = [:]
     /// Keeps the app's windows out of screen sharing; set by the application delegate.
     var applyWindowPrivacy: () -> Void = {}

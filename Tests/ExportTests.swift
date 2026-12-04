@@ -110,6 +110,21 @@ final class ExportTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: second.url, encoding: .utf8), "Edited in Obsidian")
     }
 
+    func testANumberedExportKeepsBeingUpdated() throws {
+        var current = meeting()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "Someone else's note".write(to: folder.appendingPathComponent(MeetingExport.fileName(current, format: .markdown)), atomically: true, encoding: .utf8)
+        let first = try XCTUnwrap(FolderExport.write(current, to: folder, previousHash: nil))
+        XCTAssertTrue(first.url.lastPathComponent.hasSuffix(" 2.md"))
+        current.notes = "Added later"
+        let second = try XCTUnwrap(FolderExport.write(current, to: folder, previousHash: first.hash, previousFile: first.url.lastPathComponent))
+        XCTAssertEqual(second.url, first.url)
+        XCTAssertTrue(try String(contentsOf: second.url, encoding: .utf8).contains("Added later"))
+        current.title = "Renamed meeting"
+        let renamed = try XCTUnwrap(FolderExport.write(current, to: folder, previousHash: second.hash, previousFile: second.url.lastPathComponent))
+        XCTAssertTrue(renamed.url.lastPathComponent.contains("Renamed meeting"))
+    }
+
     func testPlainTextHasNoMarkdownSyntax() {
         let text = MeetingExport.text(meeting())
         XCTAssertFalse(text.components(separatedBy: "\n").contains { $0.hasPrefix("#") })

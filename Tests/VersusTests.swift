@@ -153,4 +153,22 @@ final class VersusTests: XCTestCase {
             XCTAssertNil(state.versus)
         }
     }
+
+    @MainActor
+    func testAQueuedCloudComparisonNeverUploadsInLocalMode() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let state = try AppState(root: root)
+        state.readCloud = { nil }
+        var meeting = Meeting(title: "Compared")
+        meeting.status = .ready
+        meeting.segments = [line(0, 2, "Original")]
+        try state.library.save(meeting)
+        state.meetings = [meeting]
+        state.preferences.mode = .local
+        state.versus = VersusJob(meetingID: meeting.id, pending: [.scribe])
+        state.continueVersus()
+        XCTAssertNil(state.versus?.current, "the cloud model never starts")
+        XCTAssertEqual(state.versus?.failures[.scribe]?.contains("Local mode never uploads"), true)
+    }
 }

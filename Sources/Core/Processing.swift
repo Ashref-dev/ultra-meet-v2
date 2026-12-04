@@ -31,7 +31,7 @@ extension AppState {
     }
     /// Queues local transcription. Recording a new meeting never waits for this.
     func transcribe(_ id: UUID) {
-        guard !queued.contains(id), processingID != id else { return }
+        guard !queued.contains(id), processingID != id, identifyingID != id else { return }
         queued.append(id)
         yieldVersus() // the stopped comparison's operation drains the queue as it ends
         drainQueue()

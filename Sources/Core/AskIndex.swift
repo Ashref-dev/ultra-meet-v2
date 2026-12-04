@@ -48,7 +48,9 @@ struct AskIndex {
 
     /// Meetings in scope ranked by relevance, each with its title, date and notes, then the best matching transcript
     /// stretches until `budget` characters. When every transcript in scope fits, they go in whole.
-    func context(question: String, scope: Set<UUID>?, budget: Int = 60_000) -> AskContext {
+    /// `tags` are the labels earlier answers in the conversation used; a meeting keeps its label, so a follow-up's
+    /// [M1] still means the same meeting.
+    func context(question: String, scope: Set<UUID>?, budget: Int = 60_000, tags: [UUID: String] = [:]) -> AskContext {
         let query = Set(Self.tokens(question))
         let scores = chunks.map { score($0, query: query) }
         let candidates = meetings.indices.filter { index in
@@ -62,7 +64,7 @@ struct AskIndex {
         let headers = Dictionary(uniqueKeysWithValues: ranked.map { ($0, header(meetings[$0])) })
         let whole = ranked.map { (headers[$0] ?? "").count + (Self.transcript(meetings[$0])?.count ?? 0) + Self.overhead }.reduce(0, +)
         if whole <= budget {
-            return assemble(ranked.map { ($0, headers[$0] ?? "", Self.transcript(meetings[$0]).map { "Transcript:\n\($0)" }) })
+            return assemble(tags: tags, ranked.map { ($0, headers[$0] ?? "", Self.transcript(meetings[$0]).map { "Transcript:\n\($0)" }) })
         }
         let matched = zip(chunks.indices, scores).filter { $1 > 0 && !chunks[$0].text.isEmpty && ranked.contains(chunks[$0].meeting) }
         var used = 0
@@ -84,7 +86,7 @@ struct AskIndex {
             if opening > 0 { included.append(meeting) }
             picked[meeting, default: []].append(chunk)
         }
-        return assemble(included.map { index in
+        return assemble(tags: tags, included.map { index in
             let excerpts = (picked[index] ?? []).sorted().map { chunks[$0].text }
             return (index, headers[index] ?? "", excerpts.isEmpty ? nil : "Transcript excerpts:\n" + excerpts.joined(separator: "\n…\n"))
         })
@@ -110,11 +112,17 @@ struct AskIndex {
         if !meeting.notes.isEmpty { parts.append("Notes the user typed:\n\(meeting.notes.prefix(3000))") }
         return parts.joined(separator: "\n\n")
     }
-    private func assemble(_ sections: [(meeting: Int, header: String, transcript: String?)]) -> AskContext {
+    private func assemble(tags: [UUID: String], _ sections: [(meeting: Int, header: String, transcript: String?)]) -> AskContext {
         var sources: [AskSource] = []
+        var taken = Set(tags.values)
+        var next = 1
         let blocks = sections.map { section -> String in
             let meeting = meetings[section.meeting]
-            let tag = "M\(sources.count + 1)"
+            let tag = tags[meeting.id] ?? {
+                while taken.contains("M\(next)") { next += 1 }
+                taken.insert("M\(next)")
+                return "M\(next)"
+            }()
             sources.append(AskSource(tag: tag, meetingID: meeting.id, title: meeting.title, date: meeting.createdAt))
             return (["=== \(tag): \(section.header)"] + (section.transcript.map { [$0] } ?? [])).joined(separator: "\n\n")
         }

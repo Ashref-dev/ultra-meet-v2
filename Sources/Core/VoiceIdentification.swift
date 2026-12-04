@@ -2,6 +2,18 @@ import Foundation
 
 /// Voiceprints for lines of one track, computed off the main actor.
 enum VoicePass {
+    struct Result: Sendable {
+        let embeddings: [[Float]?]
+        let voices: [Int?]
+        let matches: [Int: VoiceMatch]
+    }
+    static func group(_ embeddings: [[Float]?], spans: [(start: Double, end: Double)], maxVoices: Int?, pool: [(id: UUID, embedding: [Float])]) -> Result {
+        let samples = zip(embeddings, spans).map { VoiceSample(embedding: $0, duration: $1.end - $1.start) }
+        let voices = VoiceGrouping.group(samples, maxVoices: maxVoices)
+        let count = (voices.compactMap { $0 }.max() ?? -1) + 1
+        let centroids = (0..<count).map { voice in SpeakerEmbedding.mean(zip(voices, embeddings).compactMap { $0.0 == voice ? $0.1 : nil }) ?? [] }
+        return Result(embeddings: embeddings, voices: voices, matches: VoiceMatching.assign(centroids: centroids, candidates: pool))
+    }
     static func embeddings(for spans: [(start: Double, end: Double)], track: URL, cache: URL) throws -> [[Float]?] {
         let model = try Voiceprints.load(cacheDirectory: cache)
         return try spans.map { span in
@@ -34,24 +46,26 @@ extension AppState {
         engine.message = "Telling voices apart…"
         let spans = system.map { (start: lines[$0].start, end: lines[$0].end) }
         let cache = voiceCache
-        let work = Task.detached(priority: .userInitiated) { try VoicePass.embeddings(for: spans, track: track, cache: cache) }
-        guard let embeddings = try? await withTaskCancellationHandler(operation: { try await work.value }, onCancel: { work.cancel() }) else { return lines }
+        let expected = participants.isEmpty && guests == 0 ? nil : participants.count + guests
+        let pool = (participants.isEmpty ? colleagues : participants).compactMap { person in person.voiceprint.map { (id: person.id, embedding: $0) } }
+        let single = participants.count == 1 && guests == 0
+        // Embedding, grouping and matching all run off the main actor; only the results come back.
+        let work = Task.detached(priority: .userInitiated) { () throws -> VoicePass.Result in
+            let embeddings = try VoicePass.embeddings(for: spans, track: track, cache: cache)
+            return single ? VoicePass.Result(embeddings: embeddings, voices: [], matches: [:]) : VoicePass.group(embeddings, spans: spans, maxVoices: expected, pool: pool)
+        }
+        guard let result = try? await withTaskCancellationHandler(operation: { try await work.value }, onCancel: { work.cancel() }) else { return lines }
+        let embeddings = result.embeddings
         var hints: [VoiceHint] = []
         if participants.count == 1 && guests == 0 {
             let only = participants[0]
             for index in system { lines[index].person = only.id; lines[index].name = only.name }
             learnVoice(only.id, from: zip(embeddings, spans).map { ($0, $1.end - $1.start) })
         } else {
-            let samples = zip(embeddings, spans).map { VoiceSample(embedding: $0, duration: $1.end - $1.start) }
-            let expected = participants.isEmpty && guests == 0 ? nil : participants.count + guests
-            let voices = VoiceGrouping.group(samples, maxVoices: expected)
+            let voices = result.voices
             let count = (voices.compactMap { $0 }.max() ?? -1) + 1
-            let centroids = (0..<count).map { voice in
-                SpeakerEmbedding.mean(zip(voices, embeddings).compactMap { $0.0 == voice ? $0.1 : nil }) ?? []
-            }
-            let pool = (participants.isEmpty ? colleagues : participants).compactMap { person in person.voiceprint.map { (id: person.id, embedding: $0) } }
             var named: [Int: Person] = [:]
-            for (voice, match) in VoiceMatching.assign(centroids: centroids, candidates: pool) {
+            for (voice, match) in result.matches {
                 guard let person = person(match.id) else { continue }
                 if match.kind == .confident { named[voice] = person } else { hints.append(VoiceHint(voice: voice + 1, person: person.id, similarity: Double(match.similarity))) }
             }
@@ -107,8 +121,18 @@ extension AppState {
         identifyingID = meetingID
         Task {
             defer { identifyingID = nil }
-            let lines = await identifyVoices(in: meeting.segments, meetingID: meetingID)
-            update(meetingID) { $0.replaceTranscript(lines) }
+            let identified = await identifyVoices(in: meeting.segments, meetingID: meetingID)
+            let voices = Dictionary(uniqueKeysWithValues: identified.map { ($0.id, ($0.voice, $0.person, $0.name)) })
+            // Only who spoke changes; text edited while voices were being told apart is kept.
+            update(meetingID) { meeting in
+                meeting.segments = meeting.segments.map { line in
+                    guard let voice = voices[line.id] else { return line }
+                    var line = line
+                    (line.voice, line.person, line.name) = voice
+                    return line
+                }
+                meeting.notesStale = meeting.summary.isEmpty ? meeting.notesStale : true
+            }
         }
     }
 }

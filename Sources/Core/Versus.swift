@@ -214,6 +214,13 @@ extension AppState {
             return
         }
         let model = job.pending.removeFirst()
+        // The mode may have changed since the model was queued: Local mode never uploads audio.
+        if model.isCloud && preferences.mode != .superwhisper {
+            job.failures[model] = "Superwhisper mode only: Local mode never uploads audio"
+            versus = job
+            continueVersus()
+            return
+        }
         job.current = model
         versus = job
         runOperation { [weak self] in await self?.runVersus(model, for: job.meetingID) }

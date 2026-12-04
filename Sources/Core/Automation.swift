@@ -39,18 +39,24 @@ extension AppState {
         callTimer = timer
     }
     func endCallTracking() {
+        recordingClockFeed = nil
         callTimer?.invalidate()
         callTimer = nil
         callEnd = nil
         endingCall = nil
     }
     private func tickCallEnd() {
+        recordingClockFeed?.seconds = recorder.duration
+        recordingClockFeed?.paused = recorder.paused
         guard activeID != nil, !recorder.paused, preferences.stopWhenCallEnds, var detector = callEnd else { return }
+        let speech = recorder.levels.youSilence < 3 || recorder.levels.colleaguesSilence < 3
         if let ending = endingCall {
+            // The call reconnected or someone spoke again: the countdown is off and the call is watched afresh.
+            let resumed = speech || calls.calls.values.contains { $0.input }
+            if resumed { keepRecording(); return }
             if Date() >= ending.at { endingCall = nil; stopRecording(showAfter: false) }
             return
         }
-        let speech = recorder.levels.youSilence < 3 || recorder.levels.colleaguesSilence < 3
         let decision = detector.tick(now: Date(), calls: calls.calls, speech: speech)
         callEnd = detector
         let reason: String
@@ -76,7 +82,11 @@ extension AppState {
     func gatherParticipants(for id: UUID, startedAt date: Date) {
         if preferences.slackNames, SlackHuddle.trusted {
             let sampler = SlackHuddleSampler()
-            sampler.start { Date().timeIntervalSince(date) }
+            // The recording's own clock, which stops while paused, so huddle samples line up with transcript times.
+            let clock = SampleClock()
+            clock.seconds = recorder.duration
+            recordingClockFeed = clock
+            sampler.start { clock.paused ? nil : clock.seconds }
             huddles[id] = sampler
         }
         guard preferences.useCalendar, let event = CalendarLookup.current(at: date) else { return }
@@ -146,7 +156,7 @@ extension AppState {
         let meeting = meetings[index]
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         do {
-            guard let written = try FolderExport.write(meeting, to: folder, previousHash: meeting.exportHash) else { return }
+            guard let written = try FolderExport.write(meeting, to: folder, previousHash: meeting.exportHash, previousFile: meeting.exportFile) else { return }
             // A renamed meeting gets a new file; the old one goes to the Trash only if nobody edited it.
             if let old = meeting.exportFile, old != written.url.lastPathComponent {
                 let previous = folder.appendingPathComponent(old)
@@ -199,5 +209,20 @@ extension AppState {
                 }
             }
         }
+    }
+}
+
+/// The recording's elapsed time, written on the main actor once a second and read by the huddle sampler's queue.
+final class SampleClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0.0
+    private var isPaused = false
+    var seconds: Double {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+    var paused: Bool {
+        get { lock.withLock { isPaused } }
+        set { lock.withLock { isPaused = newValue } }
     }
 }

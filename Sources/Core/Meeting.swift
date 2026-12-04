@@ -385,8 +385,9 @@ struct Preferences: Codable, Equatable {
         vocabulary.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
-    /// `analysisProvider` and `model == .scribe` were how 0.7.3 chose the cloud; they become Superwhisper mode.
-    private enum LegacyKeys: String, CodingKey { case language, analysisProvider }
+    /// 0.7.3 chose the cloud per step. Only a user who already sent audio to Scribe becomes Superwhisper mode; one who
+    /// used Superwhisper for notes alone stays Local, since that mode would start uploading their audio.
+    private enum LegacyKeys: String, CodingKey { case language }
     init() {}
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -394,8 +395,7 @@ struct Preferences: Codable, Equatable {
         let defaults = Preferences()
         let storedModel = values.value(.model, or: defaults.model)
         model = storedModel.isCloud ? defaults.model : storedModel
-        let legacyProvider = legacyValues.flatMap { try? $0.decodeIfPresent(AnalysisProvider.self, forKey: .analysisProvider) } ?? nil
-        mode = values.value(.mode, or: storedModel.isCloud || legacyProvider == .superwhisper ? .superwhisper : defaults.mode)
+        mode = values.value(.mode, or: storedModel.isCloud ? .superwhisper : defaults.mode)
         source = values.value(.source, or: defaults.source)
         retentionDays = values.value(.retentionDays, or: defaults.retentionDays)
         launchAtLogin = values.value(.launchAtLogin, or: defaults.launchAtLogin)

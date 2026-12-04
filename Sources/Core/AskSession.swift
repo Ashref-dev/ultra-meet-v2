@@ -16,6 +16,8 @@ final class AskSession: ObservableObject {
     @Published var scope = Scope.all
     @Published private(set) var answering = false
     private var task: Task<Void, Never>?
+    /// Each meeting keeps the tag it first got in this conversation, so earlier answers' citations stay right.
+    private var tags: [UUID: String] = [:]
 
     func ask(_ question: String, meetings: [Meeting], provider: AskProvider, model: String, key: @escaping (AskProvider) -> String?) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -30,10 +32,12 @@ final class AskSession: ObservableObject {
         }
         let ready = meetings.filter { !$0.keptSegments.isEmpty || !$0.summary.isEmpty }
         let retrieval = (history.map(\.question) + [question]).joined(separator: " ")
+        let known = tags
         task = Task { [weak self] in
             defer { self?.answering = false; self?.task = nil }
-            let context = await Task.detached(priority: .userInitiated) { AskIndex(meetings: ready).context(question: retrieval, scope: scoped) }.value
+            let context = await Task.detached(priority: .userInitiated) { AskIndex(meetings: ready).context(question: retrieval, scope: scoped, tags: known) }.value
             guard let self, !Task.isCancelled else { return }
+            for source in context.sources { self.tags[source.meetingID] = source.tag }
             self.update { $0.sources = context.sources }
             guard !context.sources.isEmpty else {
                 self.update { $0.failure = "There are no transcribed meetings in this scope yet."; $0.finished = true }
@@ -57,6 +61,7 @@ final class AskSession: ObservableObject {
     func clear() {
         task?.cancel()
         turns = []
+        tags = [:]
     }
     private func update(_ change: (inout Turn) -> Void) {
         guard !turns.isEmpty else { return }

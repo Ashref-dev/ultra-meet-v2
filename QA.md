@@ -2,6 +2,17 @@
 
 What was verified for the current release, and how. Update this file with every release; say plainly what was not verified.
 
+## 0.8.0
+
+- `swift test`: 136 tests, 0 failures, 1 skipped (the live Ask CLI test, which runs only with `ASK_LIVE=1`; it passed once against Claude Code 2.1.336 and Codex 0.172.0).
+- Voices, on synthetic `say` voices (Samantha, Daniel, Fred, Majed): same voice 0.81 to 0.93 similarity, different voices -0.04 to 0.36; 9 lines from 3 voices grouped exactly; a voice learned from one meeting was named in a new meeting with two voices, and the other voice was left unnamed. Embedding takes about 90 ms per line (debug build). Not verified on real calls: Mac audio is noisier than these voices, so a confident match will be rarer and naming may need a correction or two at first.
+- Modes: 0.7.3 settings with Scribe become Superwhisper mode; notes-only Superwhisper users stay in Local mode, so updating never starts uploading audio. A queued Scribe comparison is refused in Local mode.
+- Long meeting, live through the app's code: a two-hour Mac audio track was compressed to 16 MB in 4.6 s and transcribed by Scribe in 55.6 s, 295 lines up to 1:59:59, English and Arabic told apart.
+- Installed app: the 0.7.3 preferences migrated to Superwhisper mode with Sonnet 5.5, English and Arabic, names and terms, 7-day retention and analysis after transcription kept. The panel was captured from the real window: With row and the mode line show. With Hide from screen sharing on, the panel window's sharing state is 0 (excluded); off, 1.
+- Visual QA: Mode (both modes), Transcription, People, AI Analysis, Ask, Integrations, General and Recording panes, the meeting with names, suggestions and the people strip, cited AI notes, and Ask, rendered in light and dark from the real views.
+- Gate review findings fixed before release: notes-only migration, Local-mode Versus uploads, Identify Voices overwriting edits, the auto-stop countdown ignoring a reconnected call, voice grouping on the main actor, numbered export files no longer updated, Slack timing after a pause, and Ask tags changing between follow-ups.
+- Not verified: a Slack huddle (Slack wasn't running; its labels come from a Windows reader), call detection with a real call app, the calendar, and OpenAI, Anthropic or OpenRouter answers for Ask.
+
 ## 0.7.3
 
 - `swift test`: 77 tests, 0 failures, including `CloudTests` (Anthropic, Gemini and OpenAI stream parsing; Scribe words to lines with voices, language and confidence; echo removal; old preferences and transcripts decode; FLAC vs CAF track choice; 48 kHz stereo CAF to 16 kHz mono AAC; missing credentials point to Settings → Cloud for transcription and notes).

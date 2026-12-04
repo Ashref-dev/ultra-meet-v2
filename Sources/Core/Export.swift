@@ -257,17 +257,22 @@ enum FolderExport {
     /// SHA-256 of what was written. Pass the hash from the last write: if the file changed since, the user edited it,
     /// so it is left alone and the result is nil. A first write never replaces another file of the same name; it picks
     /// "Title 2.md", "Title 3.md" instead.
-    static func write(_ m: Meeting, to folder: URL, previousHash: String?) throws -> (url: URL, hash: String)? {
+    /// `previousFile` is the name the last write used: while the title is the same, that file keeps being updated,
+    /// even when it was numbered ("Title 2.md") because another file had the name first.
+    static func write(_ m: Meeting, to folder: URL, previousHash: String?, previousFile: String? = nil) throws -> (url: URL, hash: String)? {
         let data = Data(MeetingExport.markdown(m, frontmatter: true).utf8)
         let hash = sha256(data)
         let name = MeetingExport.fileName(m, format: .markdown)
+        let stem = (name as NSString).deletingPathExtension
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var url = folder.appendingPathComponent(name)
-            if let previousHash {
+            if let previousHash, let previousFile, previousFile == name || previousFile.wholeMatch(of: #/(.+) \d+\.md/#).map({ String($0.output.1) == stem }) == true {
+                url = folder.appendingPathComponent(previousFile)
+                if let current = try existingHash(url), current != previousHash { return nil }
+            } else if let previousHash, previousFile == nil {
                 if let current = try existingHash(url), current != previousHash { return nil }
             } else {
-                let stem = (name as NSString).deletingPathExtension
                 var number = 2
                 while let current = try existingHash(url), current != hash {
                     url = folder.appendingPathComponent("\(stem) \(number).md")
