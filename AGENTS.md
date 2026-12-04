@@ -4,7 +4,7 @@ Guidance for anyone (human or agent) changing this repo. Read it before editing.
 
 ## Product in one paragraph
 
-A macOS menu-bar agent (`LSUIElement`, bundle `tn.achraf.ultratranscribe`, by achraf.tn, site ultra.achraf.tn). One click records **You** (microphone, green) and **Colleagues** (Mac audio, orange) on separate tracks. After Stop, a local speech model (Qwen3-ASR by default; Whisper, Cohere, Parakeet, Granite and Voxtral are optional downloads) transcribes in a Python/MLX worker. Only when the user clicks **Analyze with AI** is the transcript text, never audio, sent to their OpenRouter model, using an editable template. There is no local language model.
+A macOS menu-bar agent (`LSUIElement`, bundle `tn.achraf.ultratranscribe`, by achraf.tn, site ultra.achraf.tn). One click records **You** (microphone, green) and **Colleagues** (Mac audio, orange) on separate tracks. After Stop, a local speech model (Qwen3-ASR by default; Whisper, Cohere, Parakeet, Granite and Voxtral are optional downloads) transcribes in a Python/MLX worker. Only when the user clicks **Analyze with AI** is the transcript text, never audio, sent to their OpenRouter or Superwhisper model, using an editable template. There is no local language model. Optional cloud path: with a connected Superwhisper account (Settings → Cloud), ElevenLabs Scribe v2 can be chosen as the speech model; it uploads the audio after Stop and labels voices.
 
 ## Priorities, not afterthoughts
 
@@ -16,7 +16,7 @@ These are part of every change, planned up front and reviewed like features:
 
 ## Non-negotiables
 
-- Audio never leaves the Mac. Nothing goes to the network unless the user explicitly asks (Analyze, or turning on analysis after transcription, key validation, model catalog, model download, update install), except the daily update check, which only reads the public GitHub release list and can be turned off.
+- Audio never leaves the Mac unless the user picks the cloud speech model (ElevenLabs Scribe), which must stay opt-in and clearly labeled. Nothing goes to the network unless the user explicitly asks (Analyze, or turning on analysis after transcription, key validation, model catalog, model download, update install), except the daily update check, which only reads the public GitHub release list and can be turned off.
 - The app is menu-bar first: everything must be doable from the status item (left-click panel, right-click native menu). No Dock icon, no ⌘-Tab entry.
 - Permission prompts only follow a user action: microphone and Mac audio at the first recording or in setup, notifications when the person turns them on.
 - Never lose user data. Recordings, transcripts and notes are the user's. Move to Trash instead of deleting, decode old JSON tolerantly (`decodeIfPresent` with defaults), and migrate rather than reset (see `Keychain.read()` legacy migration).
@@ -31,7 +31,7 @@ These are part of every change, planned up front and reviewed like features:
 | `Sources/StatusBarController.swift` | Status item, popover, right-click `NSMenu`, animated icon |
 | `Sources/Core/` | `AppState` (single source of UI state), recording lifecycle, processing queue and analysis, models, persistence, Keychain, `Versus` (experimental model comparison: runs, scheduling, alignment) |
 | `Sources/Recording/` | `AudioCapture` (mic and Mac audio through Core Audio, shared timeline, device following), `AudioDevices` (microphone rule: never a Bluetooth headset automatically), `AudioArchive` (verified FLAC after transcription), level meter, playback, import |
-| `Sources/Services/` | `LocalEngine` (worker subprocess, live follow mode, single-line redo), `OpenRouter` (validate, catalog, analyze, title parsing), `Updater` (GitHub Releases, verified install), `Notifier`, `GlobalHotKey` |
+| `Sources/Services/` | `LocalEngine` (worker subprocess, live follow mode, single-line redo, routes the cloud model), `OpenRouter` (validate, catalog, analyze, title parsing), `Superwhisper` (credentials, Scribe upload and word-to-line building, cloud language models and their three stream formats), `Updater` (GitHub Releases, verified install), `Notifier`, `GlobalHotKey` |
 | `Sources/Views/` | `Theme` (tokens), `LogoGlyph` (the logo), `Components` (shared controls), `TranscriptViews` (transcript lines, conversation map, hints), `SetupView` (first run), `VersusView` (comparison picker and side-by-side grid), screens |
 | `Sources/Resources/worker.py` | Transcription pipeline (typed with basedpyright, linted with ruff) |
 | `site/` | Landing page at ultra.achraf.tn: static HTML, CSS and JS, constants in `config.js`, headers in `vercel.json`. Vercel project `ultra-transcribe`; deploy with `vercel deploy --prod` from `site/`. Reads the latest release from the GitHub API, so releases need no site change |

@@ -87,7 +87,8 @@ On a 12-minute English and Saudi Arabic meeting, limiting detection to English a
 
 - Audio and transcripts stay in `~/Library/Application Support/UltraTranscribe`. Transcribed meetings keep their audio as lossless FLAC, about 110 MB per hour for both tracks.
 - Nothing is sent anywhere unless you click Analyze with AI, validate a key, open the model catalog, download a model or install an update. The daily update check only reads the public release list on GitHub, and can be turned off in Settings → Credits.
-- Your OpenRouter key is stored in the macOS Keychain.
+- Optional cloud models: if you choose ElevenLabs Scribe in Settings → Transcription, each meeting's audio is uploaded through your Superwhisper account after you stop. Choosing Superwhisper for AI notes sends the transcript text, as OpenRouter does. Neither is used unless you pick it.
+- Your OpenRouter key and Superwhisper credentials are stored in the macOS Keychain.
 - Audio of transcribed meetings is deleted after the retention period you choose; transcripts and notes are kept.
 
 ## Build from source

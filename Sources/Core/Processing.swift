@@ -72,7 +72,7 @@ extension AppState {
     /// Transcribes while the meeting records, so Stop only has the last sentence left. Skipped when the engine is
     /// busy with another meeting or the model isn't installed; the meeting is then transcribed after Stop as usual.
     func beginLiveTranscription(_ id: UUID) {
-        guard preferences.liveTranscription, operationTask == nil, !engine.busy, engine.ready(preferences.model) else { return }
+        guard preferences.liveTranscription, !preferences.model.isCloud, operationTask == nil, !engine.busy, engine.ready(preferences.model) else { return }
         runOperation { [weak self] in await self?.process(id, live: true) }
     }
     func process(_ id: UUID, live requested: Bool = false) async {
@@ -83,7 +83,8 @@ extension AppState {
         var configuration = preferences
         configuration.model = speechModel(for: meeting)
         guard engine.ready(configuration.model) else {
-            if !live { update(id) { $0.status = .interrupted; $0.error = "Your recording is saved. Download the speech model in Settings → Transcription, then choose Transcribe Again." } }
+            let next = configuration.model.isCloud ? "Connect Superwhisper in Settings → Cloud" : "Download the speech model in Settings → Transcription"
+            if !live { update(id) { $0.status = .interrupted; $0.error = "Your recording is saved. \(next), then choose Transcribe Again." } }
             return
         }
         if live { liveID = id } else { processingID = id }
@@ -134,6 +135,10 @@ extension AppState {
         }
         var configuration = preferences
         configuration.model = speechModel(for: meeting)
+        guard !configuration.model.isCloud else {
+            error = "Lines transcribed in the cloud can’t be transcribed again one at a time. Edit the line instead."
+            return
+        }
         guard engine.ready(configuration.model) else {
             error = "Download the speech model in Settings → Transcription first."
             return
@@ -198,18 +203,29 @@ extension AppState {
     func analyze(_ id: UUID) {
         guard analyzingID == nil, let meeting = meetings.first(where: { $0.id == id }), !meeting.keptSegments.isEmpty else { return }
         analysisFailure = nil
-        let key = readKey()
-        guard !key.isEmpty else {
-            analysisFailure = AnalysisFailure(id: id, message: "Add your OpenRouter API key in Settings → AI Analysis to analyze meetings.")
-            return
-        }
         let template = preferences.template
-        let model = preferences.openRouterModel
+        let model = preferences.analysisModel
+        let run: () async throws -> MeetingAnalysis
+        switch preferences.analysisProvider {
+        case .openRouter:
+            let key = readKey()
+            guard !key.isEmpty else {
+                analysisFailure = AnalysisFailure(id: id, message: "Add your OpenRouter API key in Settings → AI Analysis to analyze meetings.")
+                return
+            }
+            run = { try await OpenRouter.analyze(meeting: meeting, template: template, model: model, key: key) }
+        case .superwhisper:
+            guard let credentials = readCloud() else {
+                analysisFailure = AnalysisFailure(id: id, message: "Connect Superwhisper in Settings → Cloud to analyze meetings with its models.")
+                return
+            }
+            run = { try await Superwhisper.analyze(meeting: meeting, template: template, model: model, credentials: credentials) }
+        }
         analyzingID = id
         analysisTask = Task {
             defer { analyzingID = nil; analysisTask = nil }
             do {
-                let result = try await OpenRouter.analyze(meeting: meeting, template: template, model: model, key: key)
+                let result = try await run()
                 try Task.checkCancellation()
                 let previous = meetings.first { $0.id == id }?.title
                 update(id) { $0.apply(result, template: template.name, model: model) }

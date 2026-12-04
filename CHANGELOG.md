@@ -2,6 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org): `0.x` releases may still change behavior between minor versions.
 
+## 0.7.3 · 2026-10-25
+
+- Cloud models through Superwhisper, all optional. Settings → Cloud connects a Superwhisper account (import from swpipe or enter the license key, signature and request ID); the credentials are checked before they are saved to the Keychain.
+- ElevenLabs Scribe v2 is a speech model choice under Cloud in Settings → Transcription. After you stop, each track is compressed (mono AAC, about 14 MB an hour) and uploaded; both tracks go at the same time. It tells voices apart, so Mac audio reads Colleague 1, Colleague 2 when several people spoke, handles Arabic mixed with English or French, and marks unsure lines from word confidence. Cloud meetings aren't transcribed while recording, and single lines can't be transcribed again.
+- AI notes can come from Superwhisper's language models (Haiku 5.5 by default): Settings → AI Analysis → Write notes with Superwhisper lists the models of your plan. The same template and transcript text are sent as with OpenRouter; audio never is.
+- The AI is told that numbered colleagues come from voice separation and may be imperfect.
+- Nothing changes until you choose a cloud model: local models and OpenRouter stay the default.
+
 ## 0.7.2 · 2026-10-23
 
 - Versus mode (experimental, marked EXP): a meeting's Versus tab transcribes the meeting with the downloaded speech models you choose, one after another, and shows their transcripts side by side. Lines covering the same speech share a row, words only one model heard are marked, and each model shows its lines, words, unsure and missed lines and how long it took. Show only the lines where models differ, click any line to hear it, copy the comparison, or make a model the default for new meetings. Comparisons are stored next to the meeting and never change its transcript; recordings and transcriptions always go first.

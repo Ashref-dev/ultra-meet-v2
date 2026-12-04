@@ -1,7 +1,7 @@
 import Foundation
 
 struct WorkerProgress: Decodable { let message: String; let fraction: Double }
-struct WorkerTranscript: Decodable { let segments: [TranscriptSegment] }
+struct WorkerTranscript: Codable { let segments: [TranscriptSegment] }
 
 @MainActor
 final class LocalEngine: ObservableObject {
@@ -30,7 +30,10 @@ final class LocalEngine: ObservableObject {
         self.root = root
         refreshInstalled()
     }
-    func ready(_ model: ASRModel) -> Bool { installed.contains(model) }
+    @Published var cloudConnected = false
+    /// Reads the Superwhisper credentials; tests replace it so they never touch the real Keychain.
+    var cloudCredentials: () -> SuperwhisperCredentials? = SuperwhisperCredentials.stored
+    func ready(_ model: ASRModel) -> Bool { model.isCloud ? cloudConnected : installed.contains(model) }
     private func folder(_ model: ASRModel) -> URL { models.appendingPathComponent(model.rawValue) }
     private func refreshInstalled() {
         installed = runtimeReady ? Set(ASRModel.allCases.filter { FileManager.default.fileExists(atPath: folder($0).appendingPathComponent(".ready").path) }) : []
@@ -69,6 +72,7 @@ final class LocalEngine: ObservableObject {
     /// transcript and progress instead of the meeting folder (Versus mode).
     func transcribe(folder: URL, preferences: Preferences, live: Bool = false, output: URL? = nil) async throws -> [TranscriptSegment] {
         try Task.checkCancellation()
+        if preferences.model.isCloud { return try await transcribeInCloud(folder: folder, preferences: preferences, output: output) }
         cancellationRequested = false
         busy = true
         defer { busy = false }
@@ -77,6 +81,42 @@ final class LocalEngine: ObservableObject {
         try await worker(["transcribe", folder.path, models.path, "--model", preferences.model.rawValue, "--languages", try spoken(preferences), "--vocabulary", preferences.vocabulary]
                          + (live ? ["--follow"] : []) + (output.map { ["--output", $0.path] } ?? []), progressFolder: destination)
         return try JSONDecoder().decode(WorkerTranscript.self, from: Data(contentsOf: destination.appendingPathComponent("transcript.json"))).segments
+    }
+    /// Uploads each track, compressed, to ElevenLabs Scribe at the same time, then merges the lines like the worker.
+    private func transcribeInCloud(folder: URL, preferences: Preferences, output: URL?) async throws -> [TranscriptSegment] {
+        guard let credentials = cloudCredentials() else { throw AppError.message("Connect Superwhisper in Settings → Cloud, then choose Transcribe Again.") }
+        let tracks = MeetingLibrary.tracks(in: folder)
+        guard !tracks.isEmpty else { throw AppError.message("This meeting has no audio to transcribe.") }
+        busy = true
+        defer { busy = false }
+        fraction = 0.05
+        message = "Preparing audio for ElevenLabs Scribe…"
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("UltraTranscribe-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let chosen = preferences.spokenLanguages
+        let hint = Scribe.languageHint(chosen)
+        var segments: [TranscriptSegment] = []
+        try await withThrowingTaskGroup(of: [TranscriptSegment].self) { group in
+            for track in tracks {
+                group.addTask {
+                    let clip = scratch.appendingPathComponent("\(track.source).m4a")
+                    try AudioImport.speechClip(source: track.url, destination: clip)
+                    let transcript = try await Superwhisper.transcribe(audio: clip, languageCode: hint, credentials: credentials)
+                    return Scribe.lines(transcript, source: track.source, chosen: chosen)
+                }
+            }
+            message = "Transcribing with ElevenLabs Scribe…"
+            fraction = 0.2
+            for try await lines in group {
+                segments += lines
+                fraction += 0.75 / Double(tracks.count)
+            }
+        }
+        try Task.checkCancellation()
+        let merged = Scribe.withoutEcho(segments.sorted { $0.start < $1.start })
+        try JSONEncoder().encode(WorkerTranscript(segments: merged)).write(to: (output ?? folder).appendingPathComponent("transcript.json"), options: .atomic)
+        return merged
     }
     /// Tells a live transcription that the recording's files are complete.
     func finish(folder: URL) throws {

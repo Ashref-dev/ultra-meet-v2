@@ -101,8 +101,9 @@ private struct ReadyCard: View {
             }
             SourcePicker(state: state)
             if !state.engine.ready(state.preferences.model) && !state.engine.busy {
-                Button { state.showSettings(.transcription) } label: {
-                    Label("Install the speech model to get transcripts", systemImage: "arrow.down.circle").font(.system(size: 11.5))
+                let cloud = state.preferences.model.isCloud
+                Button { state.showSettings(cloud ? .cloud : .transcription) } label: {
+                    Label(cloud ? "Connect Superwhisper to get transcripts" : "Install the speech model to get transcripts", systemImage: cloud ? "cloud" : "arrow.down.circle").font(.system(size: 11.5))
                 }
                 .buttonStyle(TextLinkStyle())
             }

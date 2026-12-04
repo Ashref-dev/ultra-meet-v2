@@ -418,7 +418,7 @@ struct VersusPicker: View {
                         if model == meeting.model && !meeting.segments.isEmpty { MonoLabel("This meeting") }
                         if compared.contains(model) { MonoLabel("Compared", color: Theme.orangeText) }
                     }
-                    Text("\(model.fullName == model.maker ? model.name : model.maker) · \(model.languages.count) languages · \(model.memoryGB.formatted(.number.precision(.fractionLength(1)))) GB memory")
+                    Text("\(model.fullName == model.maker ? model.name : model.maker) · \(model.languages.count) languages · \(model.isCloud ? "uploads the audio" : "\(model.memoryGB.formatted(.number.precision(.fractionLength(1)))) GB memory")")
                         .font(.system(size: 11.5)).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)

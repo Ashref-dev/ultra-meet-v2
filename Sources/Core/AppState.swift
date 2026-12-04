@@ -4,7 +4,7 @@ import ServiceManagement
 import UniformTypeIdentifiers
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, recording, transcription, analysis, storage, credits
+    case general, recording, transcription, analysis, cloud, storage, credits
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -12,6 +12,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .recording: return "Recording"
         case .transcription: return "Transcription"
         case .analysis: return "AI Analysis"
+        case .cloud: return "Cloud"
         case .storage: return "Storage"
         case .credits: return "Credits"
         }
@@ -22,6 +23,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .recording: return "mic"
         case .transcription: return "waveform"
         case .analysis: return "sparkles"
+        case .cloud: return "cloud"
         case .storage: return "internaldrive"
         case .credits: return "info.circle"
         }
@@ -69,6 +71,7 @@ final class AppState: ObservableObject {
     var preparingToQuit = false
     /// Reads the OpenRouter key; tests replace it so they never touch the real Keychain.
     var readKey: () -> String = Keychain.read
+    var readCloud: () -> SuperwhisperCredentials? = SuperwhisperCredentials.stored
     /// Window routing, provided by the application delegate.
     var showMeeting: (UUID?) -> Void = { _ in }
     var showSettings: (SettingsPane) -> Void = { _ in }
@@ -92,6 +95,7 @@ final class AppState: ObservableObject {
         meetings = snapshot.meetings
         error = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: "\n\n")
         engine = LocalEngine(root: library.root)
+        engine.cloudConnected = preferences.cloudConnected
         library.clearScratch()
         for index in meetings.indices where [.importing, .recording, .processing].contains(meetings[index].status) {
             meetings[index] = library.recover(meetings[index])
@@ -145,6 +149,12 @@ final class AppState: ObservableObject {
     }
     func saveOpenRouterKey(_ key: String) throws {
         try Keychain.save(key)
+    }
+    func saveCloud(_ credentials: SuperwhisperCredentials?) throws {
+        if let credentials { try credentials.save() } else { try SuperwhisperCredentials.remove() }
+        preferences.cloudConnected = credentials != nil
+        engine.cloudConnected = preferences.cloudConnected
+        savePreferences()
     }
     func setLogin(_ enabled: Bool) {
         do {

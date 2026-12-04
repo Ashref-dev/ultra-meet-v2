@@ -163,8 +163,9 @@ struct MeetingDetail: View {
     /// it. Without the speech model, Transcribe Again would only repeat the error, so only Settings is offered.
     func notice(_ message: String) -> some View {
         let canRetry = canSeek && !isTranscribing && meeting.segments.isEmpty
-        let modelMissing = canRetry && !state.engine.ready(state.speechModel(for: meeting))
-        let pane: SettingsPane? = modelMissing ? .transcription : SettingsPane.mentioned(in: message)
+        let model = state.speechModel(for: meeting)
+        let modelMissing = canRetry && !state.engine.ready(model)
+        let pane: SettingsPane? = modelMissing ? (model.isCloud ? .cloud : .transcription) : SettingsPane.mentioned(in: message)
         return HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.orange)
             Text(message).font(.system(size: 12)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -347,7 +348,7 @@ struct MeetingDetail: View {
     var lineActions: LineActions {
         LineActions(
             canSeek: canSeek,
-            canRedo: canSeek && !isActive && !isTranscribing && state.redoingLineID == nil && !state.engine.busy,
+            canRedo: canSeek && !isActive && !isTranscribing && state.redoingLineID == nil && !state.engine.busy && !state.speechModel(for: meeting).isCloud,
             languages: redoLanguages,
             canDetect: state.speechModel(for: meeting).languageMode == .several,
             seek: { play(audioFiles, at: $0.start) },
@@ -512,7 +513,7 @@ struct AnalysisView: View {
             VStack(spacing: 12) {
                 DotProgress(value: nil, dots: 20).frame(width: 140, height: 6)
                 Text("Analyzing the conversation…").font(.system(size: 14, weight: .medium))
-                MonoLabel("\(state.preferences.template.name) · \(state.preferences.openRouterModel)")
+                MonoLabel("\(state.preferences.template.name) · \(state.preferences.analysisModelName)")
                 Button("Cancel") { state.cancelAnalysis() }.buttonStyle(ControlStyle(kind: .quiet, compact: true))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -529,7 +530,7 @@ struct AnalysisView: View {
                     }
                 }
                 .padding(.top, 4)
-                MonoLabel("Sends the transcript and your notes as text to OpenRouter · never audio")
+                MonoLabel("Sends the transcript and your notes as text to \(state.preferences.analysisProviderName) · never audio")
             }
             .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -561,7 +562,7 @@ struct AnalysisView: View {
         Button { state.analyze(meeting.id) } label: { Label("Analyze with AI", systemImage: "sparkles") }
             .buttonStyle(ControlStyle(kind: .primary))
             .disabled(meeting.keptSegments.isEmpty || state.analyzingID != nil)
-            .help(meeting.segments.isEmpty ? "Transcribe the meeting first" : meeting.keptSegments.isEmpty ? "No lines are left after trimming" : "Analyze with \(state.preferences.openRouterModel)")
+            .help(meeting.segments.isEmpty ? "Transcribe the meeting first" : meeting.keptSegments.isEmpty ? "No lines are left after trimming" : "Analyze with \(state.preferences.analysisModelName)")
     }
     func failureView(_ message: String) -> some View {
         let pane: SettingsPane? = SettingsPane.mentioned(in: message) ?? (message.contains("Settings") ? .analysis : nil)

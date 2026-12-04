@@ -31,11 +31,14 @@ enum LanguageMode {
     case automatic
 }
 
-/// Local speech models. Raw values name the model folder and are stored in preferences and meetings; never rename one.
+/// Speech models. Raw values name the model folder and are stored in preferences and meetings; never rename one.
+/// All run on this Mac except `scribe`, which uploads the audio to ElevenLabs through Superwhisper.
 enum ASRModel: String, Codable, CaseIterable, Identifiable {
     case best, large, small
     case whisperTurbo = "whisper-turbo", cohere, cohereArabic = "cohere-arabic", parakeet, granite, voxtral
+    case scribe
     var id: String { rawValue }
+    var isCloud: Bool { self == .scribe }
 
     private struct Spec {
         let name: String
@@ -58,6 +61,7 @@ enum ASRModel: String, Codable, CaseIterable, Identifiable {
         case .parakeet: return Spec(name: "Parakeet TDT v3", maker: "NVIDIA", size: "2.5 GB", memoryGB: 4.3, minuteSeconds: 6, mode: .automatic, languages: ["English", "French", "Spanish", "German", "Italian", "Portuguese", "Dutch", "Polish", "Russian", "Ukrainian", "Swedish", "Danish", "Finnish", "Greek", "Czech", "Slovak", "Slovenian", "Croatian", "Bulgarian", "Romanian", "Hungarian", "Estonian", "Latvian", "Lithuanian", "Maltese"])
         case .granite: return Spec(name: "Granite Speech 4.0", maker: "IBM", size: "2.9 GB", memoryGB: 5.7, minuteSeconds: 9, mode: .automatic, languages: ["English", "French", "German", "Spanish", "Portuguese", "Japanese"])
         case .voxtral: return Spec(name: "Voxtral Mini Realtime", maker: "Mistral", size: "3.2 GB", memoryGB: 7.0, minuteSeconds: 39, mode: .automatic, languages: ["English", "Arabic", "French", "Spanish", "German", "Italian", "Portuguese", "Dutch", "Russian", "Hindi", "Chinese", "Japanese", "Korean"])
+        case .scribe: return Spec(name: "ElevenLabs Scribe v2", maker: "ElevenLabs via Superwhisper", size: "Cloud", memoryGB: 0, minuteSeconds: 3, mode: .several, languages: Self.whisper)
         }
     }
     var name: String { spec.name }
@@ -91,12 +95,15 @@ struct TranscriptSegment: Codable, Identifiable, Equatable {
     var language: String?
     /// How sure the recognizer was of the words, 0 to 1. Missing for transcripts made before 0.6.
     var confidence: Double?
+    /// Which voice of its track spoke, from 1, when cloud transcription told several apart. Numbers hold within one
+    /// meeting only.
+    var voice: Int?
     /// Microphone audio is the person recording; Mac audio is everyone else on the call.
     var speaker: String {
         switch source {
         case "microphone": return "You"
-        case "system": return "Colleagues"
-        default: return "Speaker"
+        case "system": return voice.map { "Colleague \($0)" } ?? "Colleagues"
+        default: return voice.map { "Speaker \($0)" } ?? "Speaker"
         }
     }
     /// Lines the recognizer read with low confidence are marked so people check them, and the AI treats them with care.
@@ -235,6 +242,8 @@ struct AnalysisTemplate: Codable, Identifiable, Hashable {
         .init(name: "One-on-one", prompt: "Focus on feedback given and received, goals, blockers, wellbeing, and the commitments each person made.")
     ]
 }
+enum AnalysisProvider: String, Codable { case openRouter = "openrouter", superwhisper }
+
 struct Preferences: Codable, Equatable {
     var model: ASRModel = .best
     var source: AudioSource = .both
@@ -245,6 +254,12 @@ struct Preferences: Codable, Equatable {
     var languages: [String] = []
     var vocabulary = ""
     var openRouterModel = "google/gemini-2.5-flash"
+    /// Who writes AI notes: OpenRouter with the user's key, or a language model of their Superwhisper plan.
+    var analysisProvider = AnalysisProvider.openRouter
+    var superwhisperModel = "claude-haiku-5-5"
+    var superwhisperModelName = "Haiku 5.5"
+    /// Superwhisper credentials are in the Keychain. Remembered here so launch never reads the Keychain.
+    var cloudConnected = false
     var templates = AnalysisTemplate.defaults
     var templateID: UUID?
     /// Transcribe during the meeting, so the transcript is ready seconds after Stop.
@@ -263,6 +278,9 @@ struct Preferences: Codable, Equatable {
     var setupDone = false
 
     var template: AnalysisTemplate { templates.first { $0.id == templateID } ?? templates.first ?? AnalysisTemplate.defaults[0] }
+    var analysisModel: String { analysisProvider == .superwhisper ? superwhisperModel : openRouterModel }
+    var analysisModelName: String { analysisProvider == .superwhisper ? superwhisperModelName : openRouterModel.components(separatedBy: "/").last ?? openRouterModel }
+    var analysisProviderName: String { analysisProvider == .superwhisper ? "Superwhisper" : "OpenRouter" }
     /// What the model is told: every chosen language it knows, the first of them for one-language models, none for
     /// models that detect the language themselves.
     var spokenLanguages: [String] {
@@ -288,6 +306,10 @@ struct Preferences: Codable, Equatable {
         languages = (try? values.decodeIfPresent([String].self, forKey: .languages)) ?? legacy.flatMap { ASRModel.best.languages.contains($0) ? [$0] : nil } ?? []
         vocabulary = (try? values.decodeIfPresent(String.self, forKey: .vocabulary)) ?? defaults.vocabulary
         openRouterModel = (try? values.decodeIfPresent(String.self, forKey: .openRouterModel)) ?? defaults.openRouterModel
+        analysisProvider = (try? values.decodeIfPresent(AnalysisProvider.self, forKey: .analysisProvider)) ?? defaults.analysisProvider
+        superwhisperModel = (try? values.decodeIfPresent(String.self, forKey: .superwhisperModel)) ?? defaults.superwhisperModel
+        superwhisperModelName = (try? values.decodeIfPresent(String.self, forKey: .superwhisperModelName)) ?? defaults.superwhisperModelName
+        cloudConnected = (try? values.decodeIfPresent(Bool.self, forKey: .cloudConnected)) ?? defaults.cloudConnected
         templates = (try? values.decodeIfPresent([AnalysisTemplate].self, forKey: .templates)).flatMap { $0.isEmpty ? nil : $0 } ?? defaults.templates
         templateID = try? values.decodeIfPresent(UUID.self, forKey: .templateID)
         liveTranscription = (try? values.decodeIfPresent(Bool.self, forKey: .liveTranscription)) ?? defaults.liveTranscription

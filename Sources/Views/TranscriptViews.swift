@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Consecutive transcript lines from the same side of the call.
+/// Consecutive transcript lines from the same side of the call and, when known, the same voice.
 struct SpeakerBlock: Identifiable {
     let source: String
     var segments: [TranscriptSegment]
     var id: UUID { segments[0].id }
     static func group(_ segments: [TranscriptSegment]) -> [SpeakerBlock] {
         segments.reduce(into: []) { blocks, segment in
-            if blocks.last?.source == segment.source { blocks[blocks.count - 1].segments.append(segment) }
+            if blocks.last?.source == segment.source && blocks.last?.segments.last?.voice == segment.voice { blocks[blocks.count - 1].segments.append(segment) }
             else { blocks.append(SpeakerBlock(source: segment.source, segments: [segment])) }
         }
     }

@@ -6,17 +6,32 @@ struct AnalysisSettings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var choosingModel = false
     @State private var editing: AnalysisTemplate?
+    var cloud: Bool { state.preferences.analysisProvider == .superwhisper }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSection(title: "OpenRouter key", footer: "Stored in your macOS Keychain. Only text is sent (the transcript and your notes), and only when you click Analyze with AI or turn on analysis after transcription.") {
-                OpenRouterKeyField(state: state)
+            SettingsSection(title: "Provider") {
+                SettingsRow(title: "Write notes with") {
+                    Segmented(options: [(AnalysisProvider.openRouter, "OpenRouter"), (AnalysisProvider.superwhisper, "Superwhisper")], selection: $state.preferences.analysisProvider)
+                }
+            }
+            if !cloud {
+                SettingsSection(title: "OpenRouter key", footer: "Stored in your macOS Keychain. Only text is sent (the transcript and your notes), and only when you click Analyze with AI or turn on analysis after transcription.") {
+                    OpenRouterKeyField(state: state)
+                }
             }
             SettingsSection(title: "Automatic notes") {
-                SettingsToggle(title: "Analyze after transcription", detail: "Writes AI notes as soon as a meeting is transcribed, with the selected template. Sends the transcript text to OpenRouter each time.", isOn: $state.preferences.analyzeAfterTranscription)
+                SettingsToggle(title: "Analyze after transcription", detail: "Writes AI notes as soon as a meeting is transcribed, with the selected template. Sends the transcript text to \(state.preferences.analysisProviderName) each time.", isOn: $state.preferences.analyzeAfterTranscription)
             }
-            SettingsSection(title: "Model", footer: "Prices and data policies are the provider’s. Larger models write better notes; fast ones answer in seconds.") {
-                SettingsRow(title: state.preferences.openRouterModel.components(separatedBy: "/").last ?? state.preferences.openRouterModel, detail: state.preferences.openRouterModel) {
-                    Button("Change…") { choosingModel = true }.buttonStyle(ControlStyle(compact: true))
+            SettingsSection(title: "Model", footer: cloud
+                            ? "Language models of your Superwhisper plan. Your template and the transcript are sent as text, never audio."
+                            : "Prices and data policies are the provider’s. Larger models write better notes; fast ones answer in seconds.") {
+                SettingsRow(title: state.preferences.analysisModelName, detail: state.preferences.analysisModel) {
+                    Button("Change…") { choosingModel = true }.buttonStyle(ControlStyle(compact: true)).disabled(cloud && !state.preferences.cloudConnected)
+                }
+                if cloud && !state.preferences.cloudConnected {
+                    RowDivider()
+                    InlineHint(symbol: "cloud", text: "Connect your Superwhisper account to use its models.", action: ("Open Cloud", { state.settingsPane = .cloud }))
+                        .padding(12)
                 }
             }
             SettingsSection(title: "Templates", footer: "A template is the system prompt for a kind of meeting. Every analysis also gets a title, summary, decisions and action items for you and your colleagues.") {
@@ -33,7 +48,16 @@ struct AnalysisSettings: View {
                 .padding(.horizontal, 4).frame(minHeight: 40)
             }
         }
-        .sheet(isPresented: $choosingModel) { ModelCatalog(selection: $state.preferences.openRouterModel) }
+        .sheet(isPresented: $choosingModel) {
+            if cloud {
+                ModelCatalog(selection: $state.preferences.superwhisperModel, load: {
+                    guard let credentials = state.readCloud() else { throw AppError.message("Connect Superwhisper in Settings → Cloud first.") }
+                    return try await Superwhisper.catalog(credentials).map { OpenRouterModel(id: $0.id, name: $0.name, contextLength: nil, pricing: nil) }
+                }, footnote: "Models available to your Superwhisper account.", chose: { state.preferences.superwhisperModelName = $0.name })
+            } else {
+                ModelCatalog(selection: $state.preferences.openRouterModel)
+            }
+        }
         .sheet(item: $editing) { template in TemplateEditor(state: state, template: template) }
     }
     func templateRow(_ template: AnalysisTemplate) -> some View {
@@ -131,9 +155,12 @@ struct OpenRouterKeyField: View {
     }
 }
 
-/// Searchable OpenRouter model catalog.
+/// Searchable model catalog: OpenRouter's by default, or another provider's list through `load`.
 struct ModelCatalog: View {
     @Binding var selection: String
+    var load: () async throws -> [OpenRouterModel] = OpenRouter.catalog
+    var footnote = "Prices from OpenRouter, per million tokens."
+    var chose: (OpenRouterModel) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @State private var models: [OpenRouterModel] = []
     @State private var query = ""
@@ -166,11 +193,11 @@ struct ModelCatalog: View {
                 } else if let failure {
                     VStack(spacing: 10) {
                         Text(failure).font(.system(size: 12)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
-                        Button("Try Again") { Task { await load() } }.buttonStyle(ControlStyle(compact: true))
+                        Button("Try Again") { Task { await reload() } }.buttonStyle(ControlStyle(compact: true))
                     }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(results) { model in
-                        Button { selection = model.id; dismiss() } label: {
+                        Button { selection = model.id; chose(model); dismiss() } label: {
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: model.id == selection ? "checkmark.circle.fill" : "circle").foregroundStyle(model.id == selection ? Theme.orange : Theme.secondary.opacity(0.5)).padding(.top, 1)
                                 VStack(alignment: .leading, spacing: 3) {
@@ -179,7 +206,7 @@ struct ModelCatalog: View {
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 3) {
-                                    Text(model.priceLabel).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                                    if model.pricing != nil { Text(model.priceLabel).font(.system(size: 11)).foregroundStyle(Theme.secondary) }
                                     if let context = model.contextLabel { MonoLabel(context) }
                                 }
                             }
@@ -195,7 +222,7 @@ struct ModelCatalog: View {
             }
             Divider()
             HStack(spacing: 12) {
-                caption("Prices from OpenRouter, per million tokens.")
+                caption(footnote)
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(ControlStyle(compact: true)).keyboardShortcut(.cancelAction)
             }
@@ -204,12 +231,12 @@ struct ModelCatalog: View {
         .frame(width: 560, height: 520)
         .background(Theme.background.ignoresSafeArea())
         .tint(Theme.orange)
-        .task { await load() }
+        .task { await reload() }
     }
-    func load() async {
+    func reload() async {
         loading = true
         failure = nil
-        do { models = try await OpenRouter.catalog() } catch { failure = error.localizedDescription }
+        do { models = try await load() } catch { failure = error.localizedDescription }
         loading = false
     }
 }

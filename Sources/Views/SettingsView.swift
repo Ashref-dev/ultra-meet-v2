@@ -27,6 +27,7 @@ struct SettingsView: View {
                         case .recording: RecordingSettings(state: state)
                         case .transcription: TranscriptionSettings(state: state)
                         case .analysis: AnalysisSettings(state: state)
+                        case .cloud: CloudSettings(state: state)
                         case .storage: StorageSettings(state: state)
                         case .credits: CreditsSettings(state: state)
                         }
@@ -276,11 +277,15 @@ struct TranscriptionSettings: View {
     let memory = ProcessInfo.processInfo.physicalMemory
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSection(title: "Speech model", footer: "Everything runs on this Mac (\(Int((Double(memory) / 1_073_741_824).rounded())) GB memory), and memory is used only while transcribing. Times and memory are measured on a one-minute meeting, loading included.") {
+            SettingsSection(title: "Speech model", footer: state.preferences.model.isCloud
+                            ? "ElevenLabs Scribe runs in the cloud: after you stop, each meeting’s audio is compressed and uploaded through your Superwhisper account. Local models keep everything on this Mac."
+                            : "Local models run on this Mac (\(Int((Double(memory) / 1_073_741_824).rounded())) GB memory), and memory is used only while transcribing. Times and memory are measured on a one-minute meeting, loading included.") {
                 SpeechModelList(state: state)
             }
             SettingsSection(title: "While recording") {
-                SettingsToggle(title: "Transcribe while recording", detail: "The transcript is ready seconds after you stop, and you can follow it live. Keeps the speech model in memory during meetings.", isOn: $state.preferences.liveTranscription)
+                SettingsToggle(title: "Transcribe while recording", detail: state.preferences.model.isCloud
+                               ? "Local models only. ElevenLabs Scribe transcribes the whole meeting after you stop."
+                               : "The transcript is ready seconds after you stop, and you can follow it live. Keeps the speech model in memory during meetings.", isOn: $state.preferences.liveTranscription)
             }
             SettingsSection(title: "Languages spoken", footer: LanguageChips.summary(state.preferences)) {
                 LanguageChips(state: state).padding(12)
@@ -305,8 +310,8 @@ struct SpeechModelList: View {
     var body: some View {
         ForEach(Array(models.enumerated()), id: \.element) { index, model in
             if index > 0 { RowDivider() }
-            if model == .whisperTurbo && offersActions {
-                MonoLabel("More models").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
+            if (model == .whisperTurbo || model == .scribe) && offersActions {
+                MonoLabel(model.isCloud ? "Cloud" : "More models").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
             }
             row(model)
             if state.engine.downloading == model {
@@ -344,7 +349,8 @@ struct SpeechModelList: View {
                             if model == recommended { MonoLabel("Recommended", color: Theme.orangeText) }
                         }
                         Text("\(model.maker) · \(Self.languageLine(model))").font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
-                        Text("\(model.size) download · \(String(format: "%.1f", model.memoryGB)) GB memory · 1 min in \(model.minuteSeconds) s")
+                        Text(model.isCloud ? "Uploads audio · tells voices apart · 1 min in about \(model.minuteSeconds) s"
+                                           : "\(model.size) download · \(String(format: "%.1f", model.memoryGB)) GB memory · 1 min in \(model.minuteSeconds) s")
                             .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
                     }
                     Spacer(minLength: 8)
@@ -353,8 +359,11 @@ struct SpeechModelList: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
-            .accessibilityHint(installed ? "Installed" : "Not downloaded")
-            if offersActions && installed {
+            .accessibilityHint(installed ? (model.isCloud ? "Connected" : "Installed") : (model.isCloud ? "Not connected" : "Not downloaded"))
+            if model.isCloud && offersActions {
+                if installed { MonoLabel("Connected") }
+                else { Button("Connect") { state.showSettings(.cloud) }.buttonStyle(ControlStyle(kind: selected ? .primary : .secondary, compact: true)) }
+            } else if offersActions && installed {
                 MonoLabel("Installed")
                 Button { deleting = model } label: { Image(systemName: "trash").font(.system(size: 11, weight: .semibold)) }
                     .buttonStyle(ControlStyle(kind: .quiet, compact: true, square: true))
@@ -364,7 +373,7 @@ struct SpeechModelList: View {
                     .buttonStyle(ControlStyle(kind: selected ? .primary : .secondary, compact: true))
                     .disabled(state.operationTask != nil)
             } else {
-                MonoLabel(installed ? "Installed" : model.size)
+                MonoLabel(installed ? (model.isCloud ? "Connected" : "Installed") : model.size)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -431,6 +440,11 @@ struct LanguageChips: View {
         let unsupported = preferences.languages.filter { !model.languages.contains($0) }
         let missing = unsupported.formatted(.list(type: .and))
         let note = unsupported.isEmpty ? "" : " \(model.name) doesn’t support \(missing)."
+        if model.isCloud {
+            return spoken.contains("Arabic")
+                ? "Scribe listens for Arabic and keeps English or French said in between."
+                : "Scribe detects the language by itself" + (spoken.count == 1 ? ", expecting \(spoken[0])." : ", including people switching languages.")
+        }
         switch model.languageMode {
         case .automatic:
             return "\(model.name) detects the language of each sentence by itself" + (unsupported.isEmpty ? "." : ", and doesn’t support \(missing).")
@@ -533,7 +547,7 @@ struct CreditsSettings: View {
                     Link(destination: Updater.releasesPage) { LinkLabel("Open") }.buttonStyle(ControlStyle(compact: true))
                 }
             }
-            SettingsSection(title: "Built with", footer: "Speech recognition runs locally on MLX through mlx-audio, with the speech model you choose. AI analysis uses OpenRouter, only when you ask.") {
+            SettingsSection(title: "Built with", footer: "Speech recognition runs locally on MLX through mlx-audio, or with ElevenLabs Scribe through Superwhisper if you choose it. AI analysis uses OpenRouter or Superwhisper, only when you ask.") {
                 HStack(spacing: 6) {
                     ForEach(["Qwen3-ASR", "MLX", "mlx-audio", "OpenRouter", "SwiftUI"], id: \.self) { name in
                         Text(name).font(.system(size: 11.5, weight: .medium)).padding(.horizontal, 8).frame(height: 20)

@@ -46,6 +46,19 @@ struct MeetingLibrary {
         return LibrarySnapshot(meetings: meetings.sorted { $0.createdAt > $1.createdAt }, warnings: warnings)
     }
     static let audioExtensions: Set<String> = ["wav", "caf", "m4a", "mp3", "flac", "aiff", "ogg"]
+    /// One file per track, named by its source. While a track is being compressed it briefly exists twice; the
+    /// original is used, as in the worker's `tracks_in`.
+    static func tracks(in folder: URL) -> [(source: String, url: URL)] {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { audioExtensions.contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var chosen: [String: URL] = [:]
+        for file in files {
+            let source = file.deletingPathExtension().lastPathComponent
+            if chosen[source] == nil || chosen[source]?.pathExtension.lowercased() == "flac" { chosen[source] = file }
+        }
+        return chosen.sorted { $0.key < $1.key }.map { (source: $0.key, url: $0.value) }
+    }
     /// Moves a meeting's audio to the Trash, where it can be recovered; transcript and notes stay.
     func removeAudio(_ id: UUID) throws {
         for file in try FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: nil) where Self.audioExtensions.contains(file.pathExtension.lowercased()) {

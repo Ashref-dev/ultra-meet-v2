@@ -2,6 +2,13 @@
 
 What was verified for the current release, and how. Update this file with every release; say plainly what was not verified.
 
+## 0.7.3
+
+- `swift test`: 77 tests, 0 failures, including `CloudTests` (Anthropic, Gemini and OpenAI stream parsing; Scribe words to lines with voices, language and confidence; echo removal; old preferences and transcripts decode; FLAC vs CAF track choice; 48 kHz stereo CAF to 16 kHz mono AAC; missing credentials point to Settings → Cloud for transcription and notes).
+- Live, through the app's own code with the swpipe credentials, on a synthetic 16.6 s two-track meeting (two English voices on Mac audio, Arabic on the microphone): Scribe returned 3 lines in 1.6 s, labeled Colleague 1, You (Arabic) and Colleague 2, confidence 0.95 to 0.99. Notes: Haiku 5.5 in 2.0 s with a title and every template section, Gemini 3.8 Flash in 2.6 s, GPT-6 Luna in 1.7 s. The catalog listed 17 models.
+- Scribe accepted m4a (AAC) uploads; `keyterms` had no visible effect, so Names and terms aren't sent.
+- Not verified: a real multi-person meeting through Scribe, meetings longer than a few minutes, and upload limits.
+
 ## 0.7.2
 
 Versus mode. `swift test`: 68 pass (9 new: alignment of lines with slightly different edges, the other side never sharing a row, agreement ignoring case, accents and punctuation, marked words, missed lines counted only against complete transcripts, column order and states with a trim, storage apart from the transcript with unreadable files skipped, a failing model reported without touching the meeting and releasing its protection, a recording or transcription putting the running model back in line). `basedpyright` 0 errors, `ruff` clean. Worker `transcribe --output` run on a copy of a real 5-minute meeting with Qwen3-ASR 0.6B (31 s) and Whisper Large v3 Turbo (352 s, about three times the estimate from the eval set, on a busy Mac): the transcript, partial and progress files went to the output folder and the meeting folder's listing was unchanged. The real three-way comparison (meeting's Qwen3-ASR 1.7B, 0.6B, Whisper) lined up as 139 rows with no line split across rows; Whisper's "Thank you." on silence and the language differences show as marked words. Not seen on screen: the Versus tab, picker, progress, column chips, Differences filter, popover and playback highlight.
