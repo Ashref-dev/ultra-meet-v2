@@ -5,6 +5,7 @@ swift build --package-path "$ROOT" -c release
 APP="$ROOT/build/Ultra Transcribe.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/.build/release/UltraTranscribe" "$APP/Contents/MacOS/UltraTranscribe"
+cp "$ROOT/.build/release/ultra" "$APP/Contents/MacOS/ultra"
 cp "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
 cp -R "$ROOT/.build/release/UltraTranscribe_UltraTranscribe.bundle" "$APP/Contents/Resources/"
 find "$APP" -name __pycache__ -type d -prune -exec rm -rf {} +
